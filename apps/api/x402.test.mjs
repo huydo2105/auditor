@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createApiServer } from "./server.mjs";
 import { DEMO_PROGRAM } from "./program.mjs";
+import { verifyConcordiumTestnetTx } from "./x402.mjs";
 
 const operatorToken = "x402-operator-token-with-at-least-thirty-two-chars-01";
 const teamToken = "x402-team-token-with-at-least-thirty-two-chars-000002";
@@ -165,4 +166,75 @@ test("x402 settlement requires both reproduced and patched receipts, enforces ca
   } finally {
     await close();
   }
+});
+
+test("verifyConcordiumTestnetTx validates finalized transfer outcome recipient, microCCD amount, and memo", async () => {
+  const txHash = "7".repeat(64);
+  const terms = { amount: "25", recipient: "3xRecipientAddress0000000000", memo: "f".repeat(64) };
+
+  const ok = await verifyConcordiumTestnetTx(txHash, terms, {
+    grpcClient: {
+      getBlockItemStatus: async () => ({
+        status: "finalized",
+        outcome: {
+          summary: {
+            transactionType: "accountTransaction",
+            events: [
+              { tag: "Transferred", to: { address: terms.recipient }, amount: { microCcdAmount: "25000000" } },
+              { tag: "TransferMemo", memo: terms.memo },
+            ],
+          },
+        },
+      }),
+    },
+  });
+  assert.equal(ok.verified, true);
+
+  const wrongRecipient = await verifyConcordiumTestnetTx(txHash, terms, {
+    grpcClient: {
+      getBlockItemStatus: async () => ({
+        status: "finalized",
+        outcome: {
+          summary: {
+            events: [{ tag: "Transferred", to: "3xOtherAddress", amount: { microCcdAmount: "25000000" } }],
+          },
+        },
+      }),
+    },
+  });
+  assert.equal(wrongRecipient.verified, false);
+  assert.match(wrongRecipient.reason, /recipient mismatch/);
+
+  const underpaid = await verifyConcordiumTestnetTx(txHash, terms, {
+    grpcClient: {
+      getBlockItemStatus: async () => ({
+        status: "finalized",
+        outcome: {
+          summary: {
+            events: [{ tag: "Transferred", to: terms.recipient, amount: { microCcdAmount: "1000000" } }],
+          },
+        },
+      }),
+    },
+  });
+  assert.equal(underpaid.verified, false);
+  assert.match(underpaid.reason, /below settlement terms/);
+
+  const wrongMemo = await verifyConcordiumTestnetTx(txHash, terms, {
+    grpcClient: {
+      getBlockItemStatus: async () => ({
+        status: "finalized",
+        outcome: {
+          summary: {
+            events: [
+              { tag: "Transferred", to: terms.recipient, amount: { microCcdAmount: "25000000" } },
+              { tag: "TransferMemo", memo: "0".repeat(64) },
+            ],
+          },
+        },
+      }),
+    },
+  });
+  assert.equal(wrongMemo.verified, false);
+  assert.match(wrongMemo.reason, /memo/);
 });

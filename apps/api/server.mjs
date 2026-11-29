@@ -1,6 +1,7 @@
 import { createServer } from "node:http";
 import { timingSafeEqual, createHash, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { isIP } from "node:net";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Worker } from "node:worker_threads";
@@ -8,12 +9,13 @@ import { DEMO_PROGRAM, fixtureRevisionMatches, publicProgram } from "./program.m
 import { authorizeAgentRequest, lookupConcordiumAgent, pruneExpiredNonces } from "./agent-auth.mjs";
 import { createWalletAuthStore, formatClearSessionCookie, formatSessionCookie } from "./wallet-auth.mjs";
 import { createProgramStore } from "./program-store.mjs";
+import { createStateStore } from "./state-store.mjs";
 import { generateAgentSetup, validateAgentSetupInput } from "./agent-setup.mjs";
 import { buildInboxPayload, validateAdvisoryNote, validateTriageDecision } from "./triage.mjs";
 import { createConcordiumAnchorService } from "../../packages/core/concordium-anchor.mjs";
 import { receiptHash } from "../../packages/core/receipt.mjs";
 import { buildPaymentTerms, DEFAULT_X402_CAP, verifyConcordiumTestnetTx, verifyX402Payment } from "./x402.mjs";
-import { runArbitrarySubmission, validateArbitraryInput } from "../../workers/sandbox/arbitrary-runner.mjs";
+import { validateArbitraryInput } from "../../workers/sandbox/arbitrary-runner.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const sha = value => createHash("sha256").update(value).digest("hex");
@@ -99,11 +101,24 @@ export function executeJob(kind, body) {
     worker.once("exit", code => { if (!settled) finish(new Error(`worker exited ${code}`)); });
   });
 }
+const PRIVATE_PROXY_RE = /^(?:127\.|::1$|::ffff:127\.|10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.)/;
+export function resolveClientIp(req, trustProxy) {
+  const peer = req.socket?.remoteAddress ?? "unknown";
+  if (!trustProxy || !PRIVATE_PROXY_RE.test(peer)) return peer;
+  const forwarded = req.headers["x-forwarded-for"];
+  if (typeof forwarded !== "string" || !forwarded.trim()) return peer;
+  const first = forwarded.split(",")[0].trim();
+  return isIP(first) > 0 ? first : peer;
+}
+
 export function createApiServer({ token, teamToken, researcherToken, invitedResearcherIds = DEMO_PROGRAM.invitedResearcherIds,
   invitedAgentBadges = [], agentDomain, lookupAgent = lookupConcordiumAgent,
   allowedOrigins = [], teamAccounts = [], invitedResearcherAccounts = [], lookupAccountInfo,
   secureCookies = process.env.NODE_ENV === "production",
-  execute = executeJob, executeArbitrary = runArbitrarySubmission, now = Date.now, maxJobs = 16, programStorePath = null,
+  execute = executeJob,
+  executeArbitrary = payload => executeJob("arbitrary-verify", payload),
+  now = Date.now, maxJobs = 16, programStorePath = null, stateStorePath = null,
+  trustProxy = process.env.AUDITOR_TRUST_PROXY === "true",
   generateSetup = generateAgentSetup, anchorService = createConcordiumAnchorService(),
   x402Cap = Number(process.env.VERIPOC_X402_CAP ?? DEFAULT_X402_CAP),
   verifyPaymentOnChain = verifyConcordiumTestnetTx } = {}) {
@@ -117,14 +132,19 @@ export function createApiServer({ token, teamToken, researcherToken, invitedRese
     throw new Error("signed agent access requires an explicit domain, invitation, and both program tokens");
   const walletAuth = createWalletAuthStore({ allowedOrigins, teamAccounts, invitedResearcherAccounts, lookupAccountInfo, now });
   const programStore = createProgramStore({ filePath: programStorePath, now });
-  const jobs = new Map();
-  const idempotency = new Map();
-  const submissions = new Map();
-  let programRuns = 0;
-  const dynamicProgramRuns = new Map();
+  const stateStore = createStateStore({ filePath: stateStorePath });
+  const initialState = stateStore.load();
+  const jobs = initialState.jobs;
+  const idempotency = initialState.idempotency;
+  const submissions = initialState.submissions;
+  let programRuns = initialState.programRuns;
+  const dynamicProgramRuns = initialState.dynamicProgramRuns;
   const buckets = new Map();
-  const usedAgentNonces = new Map();
-  const usedTxHashes = new Set();
+  const usedAgentNonces = initialState.usedAgentNonces;
+  const usedTxHashes = initialState.usedTxHashes;
+  const persistState = () => stateStore.save({
+    programRuns, dynamicProgramRuns, submissions, jobs, idempotency, usedTxHashes, usedAgentNonces,
+  });
   let running = false;
   const queue = [];
   const pump = () => {
@@ -156,9 +176,11 @@ export function createApiServer({ token, teamToken, researcherToken, invitedRese
         throw new Error("worker image does not match reviewed program inputs");
       job.state = "finished";
       job.result = result;
+      persistState();
     }).catch(error => {
       job.state = "finished";
       job.result = { status: "tool_error", reason: String(error.message || error) };
+      persistState();
     }).finally(() => { running = false; pump(); });
   };
 
@@ -180,6 +202,7 @@ export function createApiServer({ token, teamToken, researcherToken, invitedRese
     });
     if (!anchorRes.anchored) return json(res, 503, anchorRes);
     job.anchor = anchorRes;
+    persistState();
     return json(res, 201, { anchor: anchorRes, jobId: job.id });
   }
 
@@ -239,6 +262,7 @@ export function createApiServer({ token, teamToken, researcherToken, invitedRese
     });
     targetSub.settlement = settlement;
     idempotency.set(settleScopeKey, { fingerprint: settleFingerprint, id: settlement.txHash });
+    persistState();
     return json(res, 200, { settlement, submission: targetSub });
   }
 
@@ -254,7 +278,7 @@ export function createApiServer({ token, teamToken, researcherToken, invitedRese
     if (!path.startsWith("/v1/")) return json(res, 404, { error: "not found" });
     const isAuth = path.startsWith("/v1/auth/");
     if (isAuth) {
-      const authKey = `${req.socket.remoteAddress}:auth:${req.method === "POST" ? "write" : "read"}`;
+      const authKey = `${resolveClientIp(req, trustProxy)}:auth:${req.method === "POST" ? "write" : "read"}`;
       const authLimit = req.method === "POST" ? 30 : 120;
       const authBucket = buckets.get(authKey);
       const authNow = now();
@@ -305,7 +329,7 @@ export function createApiServer({ token, teamToken, researcherToken, invitedRese
       }
     }
     if (req.method === "GET" && /^\/v1\/agents\/[1-9A-HJ-NP-Za-km-z]{15,40}$/.test(path)) {
-      const authKey = `${req.socket.remoteAddress}:agent-check:read`;
+      const authKey = `${resolveClientIp(req, trustProxy)}:agent-check:read`;
       const authNow = now();
       const prev = buckets.get(authKey);
       const nextBucket = !prev || authNow - prev.start >= 60_000 ? { start: authNow, count: 0 } : prev;
@@ -345,7 +369,7 @@ export function createApiServer({ token, teamToken, researcherToken, invitedRese
       || path === "/v1/programs/agent-setup"
       || path === "/v1/programs/invited" || (path.startsWith("/v1/programs/") && dynamicId.test(programParts[0] ?? ""));
     if (isDynamicProgram) {
-      const programRateKey = `${req.socket.remoteAddress}:program:${req.method === "POST" ? "write" : "read"}`;
+      const programRateKey = `${resolveClientIp(req, trustProxy)}:program:${req.method === "POST" ? "write" : "read"}`;
       const programNow = now();
       const previous = buckets.get(programRateKey);
       const bucket = !previous || programNow - previous.start >= 60_000 ? { start: programNow, count: 0 } : previous;
@@ -357,7 +381,7 @@ export function createApiServer({ token, teamToken, researcherToken, invitedRese
         if (path === "/v1/programs/agent-setup" && req.method === "POST") {
           if (!walletAuth.isOriginAllowed(req.headers.origin)) throw fail(403, "request origin is not allowed");
           const input = validateAgentSetupInput(await readBody(req, 12_000));
-          const aiKey = `${req.socket.remoteAddress}:agent-setup`;
+          const aiKey = `${resolveClientIp(req, trustProxy)}:agent-setup`;
           const previousAi = buckets.get(aiKey);
           const aiNow = now();
           const aiBucket = !previousAi || aiNow - previousAi.start >= 60_000
@@ -406,6 +430,7 @@ export function createApiServer({ token, teamToken, researcherToken, invitedRese
               body: signedBody, domain: agentDomain,
               invitedBadges: item.visibility === "public" ? [reqBadge] : item.invitedAgentBadges,
               lookup: lookupAgent, now, usedNonces: usedAgentNonces });
+            persistState();
           } catch {
             agentActor = null;
           }
@@ -564,6 +589,7 @@ export function createApiServer({ token, teamToken, researcherToken, invitedRese
             };
             submissions.set(sub.id, sub);
             idempotency.set(scopedKey, { fingerprint, id: sub.id });
+            persistState();
             return json(res, 201, sub);
           }
           if (!body || typeof body !== "object" || Array.isArray(body)
@@ -603,6 +629,7 @@ export function createApiServer({ token, teamToken, researcherToken, invitedRese
           targetSub.jobIds.push(job.id);
           dynamicProgramRuns.set(item.id, usedRuns + 1);
           idempotency.set(scopedKey, { fingerprint, id: job.id });
+          persistState();
           queue.push(job);
           pump();
           return json(res, 202, { id: job.id, state: job.state });
@@ -645,11 +672,13 @@ export function createApiServer({ token, teamToken, researcherToken, invitedRese
               ...validateAdvisoryNote(await readBody(req)),
             };
             targetSub.advisoryNotes.push(note);
+            persistState();
             return json(res, 201, { note, submission: targetSub });
           }
           if (programParts[3] === "triage") {
             const decision = validateTriageDecision(await readBody(req));
             targetSub.triage = { ...decision, decidedBy: item.ownerAccount, decidedAt: new Date(now()).toISOString() };
+            persistState();
             return json(res, 200, { triage: targetSub.triage, submission: targetSub });
           }
           if (programParts[3] === "settle") {
@@ -709,6 +738,7 @@ export function createApiServer({ token, teamToken, researcherToken, invitedRese
           targetSub.patchRetestJobIds.push(retestJob.id);
           dynamicProgramRuns.set(item.id, usedRuns + 1);
           idempotency.set(scopedRetestKey, { fingerprint: retestFingerprint, id: retestJob.id });
+          persistState();
           queue.push(retestJob);
           pump();
           return json(res, 202, { id: retestJob.id, state: retestJob.state, sourceRevision: validRetest.sourceRevision, isPatchRetest: true });
@@ -729,6 +759,7 @@ export function createApiServer({ token, teamToken, researcherToken, invitedRese
           body: signedBody,
           domain: agentDomain, invitedBadges: invitedAgentBadges, lookup: lookupAgent,
           now, usedNonces: usedAgentNonces });
+        persistState();
       } catch { actor = null; }
     }
     if (isProgram && !actor && !req.headers.authorization && !req.headers["x-auditor-agent-badge"] && req.headers.cookie) {
@@ -761,7 +792,7 @@ export function createApiServer({ token, teamToken, researcherToken, invitedRese
       }
     }
     if (isProgram ? !actor : !equalToken(req.headers.authorization, token)) return json(res, 401, { error: "unauthorized" });
-    const key = `${req.socket.remoteAddress}:${req.method === "POST" ? "write" : "read"}`;
+    const key = `${resolveClientIp(req, trustProxy)}:${req.method === "POST" ? "write" : "read"}`;
     const limit = req.method === "POST" ? (isProgram ? 20 : 5) : 120;
     const bucket = buckets.get(key);
     const current = now();
@@ -843,12 +874,14 @@ export function createApiServer({ token, teamToken, researcherToken, invitedRese
               ...validateAdvisoryNote(await readBody(req)),
             };
             targetSub.advisoryNotes.push(note);
+            persistState();
             return json(res, 201, { note, submission: targetSub });
           }
           if (isTriage) {
             if (actor.badge) return json(res, 403, { error: "human team approval required; agents cannot finalize triage" });
             const decision = validateTriageDecision(await readBody(req));
             targetSub.triage = { ...decision, decidedBy: actor.id, decidedAt: new Date(now()).toISOString() };
+            persistState();
             return json(res, 200, { triage: targetSub.triage, submission: targetSub });
           }
           if (isSettle) {
@@ -876,6 +909,7 @@ export function createApiServer({ token, teamToken, researcherToken, invitedRese
           targetSub.patchRetestJobIds.push(retestJob.id);
           programRuns++;
           idempotency.set(scopedRetestKey, { fingerprint: retestFingerprint, id: retestJob.id });
+          persistState();
           queue.push(retestJob);
           pump();
           return json(res, 202, { id: retestJob.id, state: retestJob.state, fixture: "patched", isPatchRetest: true });
@@ -916,6 +950,7 @@ export function createApiServer({ token, teamToken, researcherToken, invitedRese
             createdAt: new Date(now()).toISOString(), advisoryNotes: [], triage: null, jobIds: [], patchRetestJobIds: [] };
           submissions.set(item.id, item);
           idempotency.set(scopedKey, { fingerprint, id: item.id });
+          persistState();
           return json(res, 201, item);
         }
         if (programRuns >= DEMO_PROGRAM.runLimit) throw fail(429, "program run limit reached");
@@ -927,6 +962,7 @@ export function createApiServer({ token, teamToken, researcherToken, invitedRese
         submission.jobIds.push(job.id);
         programRuns++;
         idempotency.set(scopedKey, { fingerprint, id: job.id });
+        persistState();
         queue.push(job);
         pump();
         return json(res, 202, { id: job.id, state: job.state });

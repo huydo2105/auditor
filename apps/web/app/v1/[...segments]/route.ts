@@ -84,7 +84,8 @@ if (size > maxBytes) { await reader.cancel(); return error(413, "request too lar
     }
   }
   try {
-    const response = await fetch(new URL(path, origin), { method, headers, body, cache: "no-store", redirect: "error", signal: AbortSignal.timeout(10_000) });
+    const timeoutMs = path.endsWith("/anchor") || path.endsWith("/settle") ? 25_000 : 10_000;
+    const response = await fetch(new URL(path, origin), { method, headers, body, cache: "no-store", redirect: "error", signal: AbortSignal.timeout(timeoutMs) });
     const responseHeaders = new Headers({ ...noStore, "content-type": "application/json; charset=utf-8" });
     const setCookie = response.headers.get("set-cookie");
     if (setCookie) responseHeaders.set("set-cookie", setCookie);
