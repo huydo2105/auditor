@@ -526,7 +526,7 @@ export function createApiServer({ token, teamToken, researcherToken, invitedRese
           (programParts.length === 2 && programParts[1] === "submissions")
           || (programParts.length === 4 && programParts[1] === "submissions" && dynamicId.test(programParts[2]) && programParts[3] === "jobs")
         )) {
-          if (dynActor.role !== "researcher") return json(res, 403, { error: "researcher role required" });
+          if (dynActor.role !== "researcher" && !(isOwner && isInvited)) return json(res, 403, { error: "researcher role required" });
           if (item.status !== "active") throw fail(409, "program is not active");
           const requestKey = req.headers["idempotency-key"];
           if (typeof requestKey !== "string" || !/^[a-zA-Z0-9_-]{8,64}$/.test(requestKey)) {
@@ -914,7 +914,7 @@ export function createApiServer({ token, teamToken, researcherToken, invitedRese
           pump();
           return json(res, 202, { id: retestJob.id, state: retestJob.state, fixture: "patched", isPatchRetest: true });
         }
-        if (actor.role !== "researcher") return json(res, 403, { error: "researcher role required" });
+        if (actor.role !== "researcher" && !actor.dualRole) return json(res, 403, { error: "researcher role required" });
         if (!fixtureRevisionMatches()) return json(res, 409, { error: "reviewed fixture revision changed" });
         const requestKey = req.headers["idempotency-key"];
         if (typeof requestKey !== "string" || !/^[a-zA-Z0-9_-]{8,64}$/.test(requestKey)) throw fail(400, "valid Idempotency-Key required");

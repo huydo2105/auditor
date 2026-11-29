@@ -1,0 +1,90 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 340" width="1200" height="340" font-family="Inter, Segoe UI, system-ui, sans-serif">
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#a84532"/>
+    </marker>
+  </defs>
+
+  <rect width="1200" height="340" rx="22" fill="#f6f5f2"/>
+
+  <!-- Header (no subtext) -->
+  <text x="48" y="54" fill="#181716" font-size="28" font-weight="700" letter-spacing="-0.4">Protocol Team Flow</text>
+
+  <!-- Step 1: Wallet Login -->
+  <g id="step-1">
+    <rect x="48" y="92" width="194" height="206" rx="18" fill="#ffffff" stroke="#dcdad6" stroke-width="1.6"/>
+    <rect x="66" y="110" width="66" height="24" rx="12" fill="#f9e9e3"/>
+    <text x="99" y="126" text-anchor="middle" fill="#a84532" font-size="11.5" font-weight="700">STEP 1</text>
+    <circle cx="145" cy="182" r="38" fill="#f9e9e3"/>
+    <g transform="translate(127, 164)" fill="none" stroke="#a84532" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="4" y="9" width="28" height="20" rx="4"/>
+      <path d="M8 9 V6 a3 3 0 0 1 3 -3 h14 a3 3 0 0 1 3 3 v3"/>
+      <circle cx="24" cy="19" r="2" fill="#a84532"/>
+    </g>
+    <text x="145" y="256" text-anchor="middle" fill="#181716" font-size="18.5" font-weight="700">Wallet Login</text>
+  </g>
+
+  <!-- Step 2: Pin & Gate -->
+  <g id="step-2">
+    <rect x="275" y="92" width="194" height="206" rx="18" fill="#ffffff" stroke="#dcdad6" stroke-width="1.6"/>
+    <rect x="293" y="110" width="66" height="24" rx="12" fill="#f9e9e3"/>
+    <text x="326" y="126" text-anchor="middle" fill="#a84532" font-size="11.5" font-weight="700">STEP 2</text>
+    <circle cx="372" cy="182" r="38" fill="#f9e9e3"/>
+    <g transform="translate(354, 164)" fill="none" stroke="#a84532" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M18 3 L30 8 V17 C30 25 25 30 18 33 C11 30 6 25 6 17 V8 Z"/>
+      <polyline points="12.5,18 16.5,22 24,14"/>
+    </g>
+    <text x="372" y="256" text-anchor="middle" fill="#181716" font-size="18.5" font-weight="700">Pin &amp; Gate</text>
+  </g>
+
+  <!-- Step 3: Human Triage -->
+  <g id="step-3">
+    <rect x="502" y="92" width="194" height="206" rx="18" fill="#ffffff" stroke="#dcdad6" stroke-width="1.6"/>
+    <rect x="520" y="110" width="66" height="24" rx="12" fill="#f9e9e3"/>
+    <text x="553" y="126" text-anchor="middle" fill="#a84532" font-size="11.5" font-weight="700">STEP 3</text>
+    <circle cx="599" cy="182" r="38" fill="#f9e9e3"/>
+    <g transform="translate(581, 164)" fill="none" stroke="#a84532" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="18" cy="11" r="5"/>
+      <path d="M7 30 c0 -5.5 4.8 -9 11 -9 s11 3.5 11 9"/>
+    </g>
+    <text x="599" y="256" text-anchor="middle" fill="#181716" font-size="18.5" font-weight="700">Human Triage</text>
+  </g>
+
+  <!-- Step 4: Patch Retest -->
+  <g id="step-4">
+    <rect x="729" y="92" width="194" height="206" rx="18" fill="#ffffff" stroke="#dcdad6" stroke-width="1.6"/>
+    <rect x="747" y="110" width="66" height="24" rx="12" fill="#f9e9e3"/>
+    <text x="780" y="126" text-anchor="middle" fill="#a84532" font-size="11.5" font-weight="700">STEP 4</text>
+    <circle cx="826" cy="174" r="36" fill="#f9e9e3"/>
+    <g transform="translate(808, 156)" fill="none" stroke="#a84532" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M27 11 a11 11 0 1 0 -2 12"/>
+      <polyline points="27,5 27,12 20,12"/>
+    </g>
+    <text x="826" y="242" text-anchor="middle" fill="#181716" font-size="18" font-weight="700">Patch Retest</text>
+    <rect x="752" y="256" width="148" height="26" rx="8" fill="#f9e9e3" stroke="#e4b5a7"/>
+    <text x="826" y="273" text-anchor="middle" fill="#a84532" font-size="11.5" font-weight="700">NOT_REPRODUCED</text>
+  </g>
+
+  <!-- Step 5: Anchor & Pay -->
+  <g id="step-5">
+    <rect x="956" y="92" width="196" height="206" rx="18" fill="#ffffff" stroke="#dcdad6" stroke-width="1.6"/>
+    <rect x="974" y="110" width="66" height="24" rx="12" fill="#f9e9e3"/>
+    <text x="1007" y="126" text-anchor="middle" fill="#a84532" font-size="11.5" font-weight="700">STEP 5</text>
+    <circle cx="1054" cy="174" r="36" fill="#f9e9e3"/>
+    <g transform="translate(1036, 156)" fill="none" stroke="#a84532" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="18" cy="7" r="3.5"/>
+      <line x1="18" y1="10.5" x2="18" y2="30"/>
+      <line x1="11" y1="15" x2="25" y2="15"/>
+      <path d="M6 21 c0 6 5 10 12 10 s12 -4 12 -10"/>
+    </g>
+    <text x="1054" y="242" text-anchor="middle" fill="#181716" font-size="18" font-weight="700">Anchor &amp; Pay</text>
+    <rect x="984" y="256" width="140" height="26" rx="8" fill="#e8f5ee" stroke="#9fd3b8"/>
+    <text x="1054" y="273" text-anchor="middle" fill="#1f6b48" font-size="12" font-weight="700">SETTLED</text>
+  </g>
+
+  <!-- Arrows -->
+  <line id="arrow-1" x1="244" y1="195" x2="269" y2="195" stroke="#a84532" stroke-width="2.4" marker-end="url(#arr)"/>
+  <line id="arrow-2" x1="471" y1="195" x2="496" y2="195" stroke="#a84532" stroke-width="2.4" marker-end="url(#arr)"/>
+  <line id="arrow-3" x1="698" y1="195" x2="723" y2="195" stroke="#a84532" stroke-width="2.4" marker-end="url(#arr)"/>
+  <line id="arrow-4" x1="925" y1="195" x2="950" y2="195" stroke="#a84532" stroke-width="2.4" marker-end="url(#arr)"/>
+</svg>

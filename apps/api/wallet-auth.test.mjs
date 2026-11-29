@@ -284,3 +284,114 @@ test("client onboarding role picker cannot grant Demo Vault authority or bypass 
     await close();
   }
 });
+
+test("dual-listed Concordium address can self-test as both DeFi team and researcher on demo-vault and own program", async () => {
+  const { publicKey, privateKey } = generateKeyPairSync("ed25519");
+  const pubDer = publicKey.export({ format: "der", type: "spki" });
+  const privDer = privateKey.export({ format: "der", type: "pkcs8" });
+  const publicKeyHex = pubDer.subarray(pubDer.length - 32).toString("hex");
+  const privateKeyHex = privDer.subarray(privDer.length - 32).toString("hex");
+  const userAccount = "4kL7NH18ytDXaKsoHZi8mfRC9LfNC9meiATmoqs2n2NnBZskhm";
+  const address = AccountAddress.fromBase58(userAccount);
+  const signer = buildBasicAccountSigner(privateKeyHex);
+  const dualWallet = {
+    account: userAccount,
+    sign: message => signMessage(address, message, signer),
+  };
+  const dualAccountInfo = {
+    accountAddress: address,
+    accountThreshold: 1,
+    accountCredentials: {
+      0: {
+        value: {
+          contents: {
+            credentialPublicKeys: {
+              keys: { 0: { verifyKey: publicKeyHex, schemeId: "Ed25519" } },
+              threshold: 1,
+            },
+          },
+        },
+      },
+    },
+  };
+
+  const { base, close } = await startServer({
+    teamAccounts: [userAccount],
+    invitedResearcherAccounts: [userAccount],
+    lookupAccountInfo: async account => account === userAccount ? dualAccountInfo : null,
+  });
+  const origin = "http://127.0.0.1:3000";
+  try {
+    const login = await loginWallet(base, dualWallet, origin);
+    assert.equal(login.verifyRes.status, 200);
+    // Defaults to team when listed in both team and researcher allowlists.
+    assert.equal(login.body.programRoles["demo-vault"], "team");
+    const cookie = extractCookiePair(login.setCookie);
+    const csrf = login.body.csrfToken;
+
+    // Create a custom public program as DeFi team.
+    const createRes = await fetch(`${base}/v1/programs`, {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie, origin, "x-auditor-csrf": csrf },
+      body: JSON.stringify({
+        name: "Dual Role Test Vault",
+        sourceUrl: "https://github.com/huydo2105/veripoc-vulnerable-contracts",
+        sourceRevision: "b".repeat(40),
+        chain: "evm-local",
+        confidentiality: "members-only",
+        visibility: "public",
+        contact: "team@example.com",
+        docsUrl: "https://example.com/docs",
+        agentContext: "Test the pinned commit.",
+        rewardCurrency: "USD",
+        rewardTiers: ["critical", "high", "medium", "low", "informational"]
+          .map(severity => ({ severity, min: 0, max: 0 })),
+        references: [{ kind: "source", name: "Contracts", url: "https://github.com/huydo2105/veripoc-vulnerable-contracts" }],
+        permittedTargets: ["src/Vault.sol"],
+        rules: "Only test the pinned commit.",
+        exclusions: "No DoS.",
+        runLimit: 4,
+        invitedResearcherAccounts: [],
+        invitedAgentBadges: [],
+      }),
+    });
+    assert.equal(createRes.status, 201);
+    const { program } = await createRes.json();
+
+    // Without needing any role switch, the dual-listed account can act as researcher on demo-vault and own public program.
+    const demoSub = await fetch(`${base}/v1/programs/demo-vault/submissions`, {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie, origin, "x-auditor-csrf": csrf, "idempotency-key": "dual-res-demo-1" },
+      body: JSON.stringify({ claim: "donation-share-inflation", targetSha256: DEMO_PROGRAM.targetSha256 }),
+    });
+    assert.equal(demoSub.status, 201);
+
+    const customSub = await fetch(`${base}/v1/programs/${program.id}/submissions`, {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie, origin, "x-auditor-csrf": csrf, "idempotency-key": "dual-res-custom-1" },
+      body: JSON.stringify({
+        targetRevision: "b".repeat(40),
+        pocFileName: "Exploit.t.sol",
+        pocSource: "contract ExploitTest { function testExploit() public { assertTrue(true); } }",
+        testContract: "ExploitTest",
+        report: {
+          title: "Dual-role custom vault exploit test",
+          location: "src/Vault.sol#L10",
+          rootCause: "Missing check allows share dilution.",
+          impact: "Drains vault deposits.",
+          invariant: "First deposit mints proportional shares.",
+          reproduction: "forge test --match-contract ExploitTest",
+        },
+      }),
+    });
+    assert.equal(customSub.status, 201);
+
+    // Same session simultaneously retains team inbox management access.
+    const inboxRes = await fetch(`${base}/v1/inbox`, { headers: { cookie } });
+    assert.equal(inboxRes.status, 200);
+    const inbox = await inboxRes.json();
+    assert.equal(inbox.submissions.length, 2);
+  } finally {
+    await close();
+  }
+});

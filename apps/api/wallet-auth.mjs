@@ -140,8 +140,13 @@ export function createWalletAuthStore({
 
   const programRolesFor = account => {
     const roles = {};
-    if (teamSet.has(account)) roles["demo-vault"] = "team";
-    else if (researcherSet.has(account)) roles["demo-vault"] = "researcher";
+    if (teamSet.has(account) && researcherSet.has(account)) {
+      roles["demo-vault"] = onboardingRoles.get(account) === "researcher" ? "researcher" : "team";
+    } else if (teamSet.has(account)) {
+      roles["demo-vault"] = "team";
+    } else if (researcherSet.has(account)) {
+      roles["demo-vault"] = "researcher";
+    }
     return roles;
   };
 
@@ -298,6 +303,7 @@ export function createWalletAuthStore({
     return {
       id: `ccd:${entry.session.account}`,
       role,
+      dualRole: teamSet.has(entry.session.account) && researcherSet.has(entry.session.account),
       account: entry.session.account,
       authMethod: "concordium-wallet",
     };

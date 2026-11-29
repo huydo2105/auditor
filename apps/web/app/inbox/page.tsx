@@ -1,11 +1,11 @@
 import type { Metadata } from "next";
-import { TeamInbox } from "@/components/inbox/team-inbox";
+import { InboxWorkspace } from "@/components/inbox/inbox-workspace";
 
 export const metadata: Metadata = {
   title: "Inbox · Auditor",
-  description: "Private program inbox for security findings, advisory agent notes, manual team triage, and patch retests.",
+  description: "Program inbox, projects, and security findings.",
 };
 
 export default function InboxPage() {
-  return <TeamInbox />;
+  return <InboxWorkspace />;
 }

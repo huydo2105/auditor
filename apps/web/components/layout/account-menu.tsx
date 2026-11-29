@@ -2,31 +2,18 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { Inbox, LogOut, ShieldCheck, SlidersHorizontal, UserRound, Wallet } from "lucide-react";
+import { Inbox, LogOut, SlidersHorizontal, UserRound, Wallet } from "lucide-react";
 import { toast } from "sonner";
-
-type ProgramRole = "team" | "researcher";
 
 export type WalletSession = {
   authenticated: true;
   account: string;
-  onboardingRole: ProgramRole | null;
-  programRoles: Record<string, ProgramRole>;
   csrfToken: string;
   expiresAt?: number;
 };
 
 function shortAddress(account: string): string {
   return account.length > 14 ? `${account.slice(0, 6)}…${account.slice(-4)}` : account;
-}
-
-function roleSummary(session: WalletSession): string {
-  const demoRole = session.programRoles["demo-vault"];
-  if (demoRole === "team") return "Demo Vault · Team";
-  if (demoRole === "researcher") return "Demo Vault · Researcher";
-  if (session.onboardingRole === "team") return "Onboarding · DeFi team";
-  if (session.onboardingRole === "researcher") return "Onboarding · Researcher";
-  return "Connected · No program role";
 }
 
 export function AccountMenu() {
@@ -150,33 +137,6 @@ export function AccountMenu() {
     }
   }
 
-  async function selectOnboardingRole(requestedRole: ProgramRole) {
-    if (!session || busy) return;
-    setBusy(true);
-    setError(null);
-    try {
-      const res = await fetch("/v1/auth/role", {
-        method: "POST",
-        credentials: "same-origin",
-        headers: {
-          "content-type": "application/json",
-          "x-auditor-csrf": session.csrfToken,
-        },
-        body: JSON.stringify({ requestedRole }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok || !data.authenticated) {
-        setError(data.error || "Unable to update onboarding role.");
-        return;
-      }
-      setSession(data);
-    } catch {
-      setError("Unable to reach the verification API.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
   async function signOut() {
     if (!session || busy) return;
     setBusy(true);
@@ -233,7 +193,7 @@ export function AccountMenu() {
                 <span className="account-role-pill">Wallet connected</span>
               </div>
               <div className="account-dropdown-links">
-                <Link href="/profile/projects" className="account-dropdown-item focus-ring" onClick={() => setMenuOpen(false)}><UserRound size={15} aria-hidden="true" /><span>Profile</span></Link>
+                <Link href="/profile" className="account-dropdown-item focus-ring" onClick={() => setMenuOpen(false)}><UserRound size={15} aria-hidden="true" /><span>Profile</span></Link>
                 <button type="button" className="account-dropdown-item focus-ring" aria-label="Disconnect wallet from this page" onClick={() => {
                   setWalletAccount(null);
                   setMenuOpen(false);
@@ -247,14 +207,6 @@ export function AccountMenu() {
         </div>
       ) : (
         <div className="account-authed">
-          <Link
-            href="/inbox"
-            className="header-icon-btn focus-ring"
-            aria-label="Program inbox"
-            title="Program inbox"
-          >
-            <Inbox size={17} aria-hidden="true" />
-          </Link>
           <button
             type="button"
             className="header-avatar-btn focus-ring"
@@ -269,39 +221,13 @@ export function AccountMenu() {
             <div className="account-dropdown" role="menu" aria-label="Connected Concordium account">
               <div className="account-dropdown-head">
                 <strong className="mono-data" data-testid="connected-account">{shortAddress(session.account)}</strong>
-                <span className="account-role-pill" data-testid="connected-role">{roleSummary(session)}</span>
-              </div>
-              <div className="account-role-picker">
-                <span className="account-role-label">Onboarding role</span>
-                <div className="account-role-group" role="group" aria-label="Onboarding role preference">
-                  <button
-                    type="button"
-                    className={"account-role-btn focus-ring " + (session.onboardingRole === "team" ? "is-active" : "")}
-                    aria-pressed={session.onboardingRole === "team"}
-                    disabled={busy}
-                    onClick={() => selectOnboardingRole("team")}
-                  >
-                    DeFi team
-                  </button>
-                  <button
-                    type="button"
-                    className={"account-role-btn focus-ring " + (session.onboardingRole === "researcher" ? "is-active" : "")}
-                    aria-pressed={session.onboardingRole === "researcher"}
-                    disabled={busy}
-                    onClick={() => selectOnboardingRole("researcher")}
-                  >
-                    Researcher
-                  </button>
-                </div>
-                <p className="account-role-note">Preference only; program access is granted by the server.</p>
               </div>
               <div className="account-dropdown-links">
-                <Link href="/profile/projects" className="account-dropdown-item focus-ring" role="menuitem" onClick={() => setMenuOpen(false)}>
+                <Link href="/profile" className="account-dropdown-item focus-ring" role="menuitem" onClick={() => setMenuOpen(false)}>
                   <UserRound size={15} aria-hidden="true" /><span>Profile</span>
                 </Link>
-                <Link href="/programs/demo-vault" className="account-dropdown-item focus-ring" role="menuitem" onClick={() => setMenuOpen(false)}>
-                  <ShieldCheck size={15} aria-hidden="true" />
-                  <span>Authorized Demo Vault</span>
+                <Link href="/inbox" className="account-dropdown-item focus-ring" role="menuitem" onClick={() => setMenuOpen(false)}>
+                  <Inbox size={15} aria-hidden="true" /><span>Inbox</span>
                 </Link>
                 <Link href="/teams/new" className="account-dropdown-item focus-ring" role="menuitem" onClick={() => setMenuOpen(false)}>
                   <SlidersHorizontal size={15} aria-hidden="true" />

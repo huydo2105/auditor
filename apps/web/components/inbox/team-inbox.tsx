@@ -113,7 +113,7 @@ const FILTERS: { id: FilterCategory; label: string }[] = [
 const nextKey = (prefix: string) =>
   `${prefix}-${typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2, 12)}`;
 
-export function TeamInbox() {
+export function TeamInbox({ embedded = false }: { embedded?: boolean } = {}) {
   const [token, setToken] = useState("");
   const [tokenDraft, setTokenDraft] = useState("");
   const [useCookie, setUseCookie] = useState(true);
@@ -396,8 +396,8 @@ export function TeamInbox() {
     }
   }
 
-  return (
-    <main id="main" className="site-shell inbox-page">
+  const inner = (
+    <>
       <div className="inbox-top">
         <div>
           <h1>Findings, private receipts &amp; triage</h1>
@@ -732,6 +732,7 @@ export function TeamInbox() {
           </section>
         </div>
       )}
-    </main>
+    </>
   );
+  return embedded ? inner : <main id="main" className="site-shell inbox-page">{inner}</main>;
 }
