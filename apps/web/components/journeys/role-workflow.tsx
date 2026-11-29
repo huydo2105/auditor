@@ -90,7 +90,7 @@ export function RoleWorkflow({ role }: { role: Role }) {
   }
 
   return <section id="role-workflow" className="journey-workflow" aria-labelledby="role-workflow-title">
-    <div className="section-head"><p className="eyebrow">A closer look</p><h2 id="role-workflow-title">{role === "team" ? "From scope to patch review" : "From source code to proof"}</h2><p>Scroll through the steps or select one. The code excerpts come from this repository&apos;s reviewed vault fixtures.</p></div>
+    <div className="section-head"><h2 id="role-workflow-title">{role === "team" ? "From scope to patch review" : "From source code to proof"}</h2><p>Scroll through the steps or select one. The code excerpts come from this repository&apos;s reviewed vault fixtures.</p></div>
     <div className="journey-workflow-grid">
       <div className="journey-step-list" role="group" aria-label={`${role === "team" ? "Team" : "Researcher"} workflow steps`}>
         {steps[role].map((step, index) => <article key={step.title} ref={node => { nodes.current[index] = node; }} className="journey-step" data-active={active === index}>

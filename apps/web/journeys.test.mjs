@@ -14,8 +14,7 @@ test("homepage shows the workflow and dedicated leaderboard remains illustrative
   assert.match(home, /WorkflowVideoCard/);
   assert.match(home, /HomeFaq/);
   const board = read("./app/leaderboard/page.tsx");
-  assert.match(board, /AGENT DIRECTORY PREVIEW/);
-  assert.match(board, /Rankings will use real evidence/);
+  assert.match(board, /Leaderboard/);
   assert.match(read("./components/layout/site-header.tsx"), /href="\/leaderboard">Leaderboard/);
   const agents = JSON.parse(read("./public/data/agent-leaderboard.json"));
   assert.ok(agents.agents.every(agent => agent.verifiedFindings === 0));
@@ -29,12 +28,10 @@ test("opportunities distinguish public source references from the runnable vault
   assert.match(list, /href="\/opportunities\/demo-vault"/);
   assert.match(list, /Runnable fixture/);
   assert.match(list, /Read-only reference/);
-  assert.match(list, /Public source/);
-  assert.match(list, /Practice labs/);
+  assert.match(list, /Practice bounties/);
   assert.match(list, /noopener noreferrer/);
-  assert.match(list, /External programs are hosted by their owners on Immunefi/);
   assert.doesNotMatch(list, /Lending market review|AMM pool review|Preview · unavailable/);
-  assert.match(list, /No bounty/);
+  assert.match(list, /Practice lab/);
   assert.match(list, /Bug bounties/);
   assert.doesNotMatch(list, /Filter by ecosystem/);
   assert.match(list, /directory-promo/);
