@@ -1,9 +1,11 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { ArrowRight, Shield } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { ensureWalletSession } from "@/lib/wallet-session";
 import { EvidencePanel } from "@/components/verification/evidence-panel";
 import {
   FixtureSelectorSection,
@@ -34,22 +36,43 @@ export type ProgramSubmission = {
   claim: string;
   authorId: string;
   targetSha256?: string;
+  report?: {
+    title: string;
+    location: string;
+    rootCause: string;
+    impact: string;
+    invariant: string;
+    reproduction: string;
+    tools?: string;
+  };
   jobIds: string[];
 };
 
 type Actor = { id: string; role: string };
 
+export type DraftReportInput = {
+  title: string;
+  location: string;
+  cause: string;
+  impact: string;
+  invariant: string;
+  reproduction: string;
+  tools: string;
+};
+
 export type ProgramConsoleProps = {
   onSubmissionChange?: (submission: ProgramSubmission | null) => void;
   onJobChange?: (job: Job | null) => void;
+  draftReport?: DraftReportInput;
 };
 
 const PROGRAM_BASE = "/v1/programs/demo-vault";
 
 /** Embedded program-scoped Demo Vault console used inside Step 4 of the Demo Vault wizard. */
-export function ProgramConsole({ onSubmissionChange, onJobChange }: ProgramConsoleProps) {
+export function ProgramConsole({ onSubmissionChange, onJobChange, draftReport }: ProgramConsoleProps) {
   const [fixture, setFixture] = useState<Fixture>("vulnerable");
   const [token, setToken] = useState("");
+  const [walletSession, setWalletSession] = useState<{ account: string; csrfToken: string } | null>(null);
   const [actor, setActor] = useState<Actor | null>(null);
   const [program, setProgram] = useState<Program | null>(null);
   const [submissions, setSubmissions] = useState<ProgramSubmission[]>([]);
@@ -72,15 +95,70 @@ export function ProgramConsole({ onSubmissionChange, onJobChange }: ProgramConso
   const current = currentId ? jobs[currentId] ?? null : null;
   const currentFixture = current?.fixture ?? null;
 
+  const recordJob = useCallback((job: Job, selectJob: boolean) => {
+    setJobs(previous => ({ ...previous, [job.id]: job }));
+    setLastByFixture(previous => ({ ...previous, [job.fixture]: job.id }));
+    if (selectJob) {
+      currentIdRef.current = job.id;
+      setCurrentId(job.id);
+      setCopyLabel("Copy private evidence JSON");
+      onJobChange?.(job);
+    }
+  }, [onJobChange]);
+
+  const refreshScope = useCallback(async (apiToken: string) => {
+    const scope = (await requestVerificationApi(PROGRAM_BASE, apiToken)) as { program: Program; actor: Actor };
+    const listing = (await requestVerificationApi(`${PROGRAM_BASE}/submissions`, apiToken)) as {
+      submissions: ProgramSubmission[];
+    };
+    if (!mounted.current) return { scope, listing };
+    setProgram(scope.program);
+    setActor(scope.actor);
+    setSubmissions(listing.submissions);
+    const latest = listing.submissions.length ? listing.submissions[listing.submissions.length - 1] : null;
+    onSubmissionChange?.(latest);
+    return { scope, listing };
+  }, [onSubmissionChange]);
+
   useEffect(() => {
     mounted.current = true;
     const activeTimers = timers.current;
+    fetch("/v1/auth/me", { credentials: "same-origin", cache: "no-store" })
+      .then(res => (res.ok ? res.json() : null))
+      .then(async me => {
+        if (!mounted.current || !me?.authenticated) return;
+        setWalletSession({ account: String(me.account ?? ""), csrfToken: String(me.csrfToken ?? "") });
+        try {
+          const { listing } = await refreshScope("");
+          if (!mounted.current) return;
+          for (const id of listing.submissions.flatMap(item => item.jobIds)) {
+            const data = (await requestVerificationApi(`${PROGRAM_BASE}/jobs/${id}`, "")) as {
+              fixture?: Fixture;
+              state?: JobState;
+            };
+            const expectedFixture = data.fixture && fixtures.includes(data.fixture) ? data.fixture : "vulnerable";
+            const parsed = parseJob(data, id, expectedFixture) as Job;
+            if (mounted.current) recordJob(parsed, true);
+          }
+        } catch {
+          // Signed-in wallet may not have demo-vault access; leave token entry ready.
+        }
+      })
+      .catch(() => {});
+    const onSessionChanged = (event: Event) => {
+      const detail = (event as CustomEvent<{ authenticated?: boolean; account?: string; csrfToken?: string } | null>).detail;
+      if (!mounted.current || !detail?.authenticated) return;
+      setWalletSession({ account: String(detail.account ?? ""), csrfToken: String(detail.csrfToken ?? "") });
+      void refreshScope("").catch(() => {});
+    };
+    window.addEventListener("auditor:session-changed", onSessionChanged);
     return () => {
       mounted.current = false;
+      window.removeEventListener("auditor:session-changed", onSessionChanged);
       for (const timer of activeTimers) window.clearTimeout(timer);
       activeTimers.clear();
     };
-  }, []);
+  }, [refreshScope, recordJob]);
 
   function clearTimers() {
     for (const timer of timers.current) window.clearTimeout(timer);
@@ -103,31 +181,6 @@ export function ProgramConsole({ onSubmissionChange, onJobChange }: ProgramConso
     setCanRetryStatus(false);
     onSubmissionChange?.(null);
     onJobChange?.(null);
-  }
-
-  function recordJob(job: Job, selectJob: boolean) {
-    setJobs(previous => ({ ...previous, [job.id]: job }));
-    setLastByFixture(previous => ({ ...previous, [job.fixture]: job.id }));
-    if (selectJob) {
-      currentIdRef.current = job.id;
-      setCurrentId(job.id);
-      setCopyLabel("Copy private evidence JSON");
-      onJobChange?.(job);
-    }
-  }
-
-  async function refreshScope(apiToken: string) {
-    const scope = (await requestVerificationApi(PROGRAM_BASE, apiToken)) as { program: Program; actor: Actor };
-    const listing = (await requestVerificationApi(`${PROGRAM_BASE}/submissions`, apiToken)) as {
-      submissions: ProgramSubmission[];
-    };
-    if (!mounted.current) return { scope, listing };
-    setProgram(scope.program);
-    setActor(scope.actor);
-    setSubmissions(listing.submissions);
-    const latest = listing.submissions.length ? listing.submissions[listing.submissions.length - 1] : null;
-    onSubmissionChange?.(latest);
-    return { scope, listing };
   }
 
   async function inspect(id: string, apiToken = token, selectJob = true) {
@@ -178,9 +231,28 @@ export function ProgramConsole({ onSubmissionChange, onJobChange }: ProgramConso
     }
   }
 
+  async function signInWithWallet() {
+    if (busy) return;
+    setBusy(true);
+    setMessage("");
+    setStatusNote("");
+    try {
+      const session = await ensureWalletSession();
+      if (!mounted.current) return;
+      setWalletSession({ account: session.account, csrfToken: session.csrfToken });
+      await refreshScope("");
+      if (mounted.current) setStatusNote(`Signed in via Concordium (${session.account.slice(0, 8)}…).`);
+    } catch (error) {
+      if (mounted.current) setMessage(error instanceof Error ? error.message : "Wallet sign-in failed.");
+    } finally {
+      if (mounted.current) setBusy(false);
+    }
+  }
+
   async function openProgram() {
     if (busy) return;
-    if (!token.trim()) {
+    const activeToken = token.trim();
+    if (!activeToken && !walletSession) {
       setMessage("Enter a local program token before opening the authorized program.");
       tokenInput.current?.focus();
       return;
@@ -191,12 +263,12 @@ export function ProgramConsole({ onSubmissionChange, onJobChange }: ProgramConso
     setCanRetryStatus(false);
     clearTimers();
     try {
-      const { scope, listing } = await refreshScope(token);
+      const { scope, listing } = await refreshScope(activeToken);
       if (!mounted.current) return;
       const allJobIds = listing.submissions.flatMap(item => item.jobIds);
       let newestJob: Job | null = null;
       for (const id of allJobIds) {
-        const loaded = await inspect(id, token, true);
+        const loaded = await inspect(id, activeToken, true);
         if (loaded) newestJob = loaded;
       }
       if (!newestJob) {
@@ -216,13 +288,48 @@ export function ProgramConsole({ onSubmissionChange, onJobChange }: ProgramConso
     }
   }
 
+  function buildStructuredReportPayload() {
+    if (!draftReport) return undefined;
+    const required = [
+      draftReport.title,
+      draftReport.location,
+      draftReport.cause,
+      draftReport.impact,
+      draftReport.invariant,
+      draftReport.reproduction,
+    ];
+    if (required.some(v => !v.trim())) return undefined;
+    return {
+      title: draftReport.title.trim(),
+      location: draftReport.location.trim(),
+      rootCause: draftReport.cause.trim(),
+      impact: draftReport.impact.trim(),
+      invariant: draftReport.invariant.trim(),
+      reproduction: draftReport.reproduction.trim(),
+      ...(draftReport.tools.trim() ? { tools: draftReport.tools.trim() } : {}),
+    };
+  }
+
+  function writeHeaders(apiToken: string, idempotencyKey: string): Record<string, string> {
+    return {
+      "Content-Type": "application/json",
+      "Idempotency-Key": idempotencyKey,
+      ...(!apiToken && walletSession?.csrfToken ? { "x-auditor-csrf": walletSession.csrfToken } : {}),
+    };
+  }
+
   async function submitClaim(apiToken: string, scopeProgram: Program) {
     const key = pendingSubmissionKey.current ?? crypto.randomUUID();
     pendingSubmissionKey.current = key;
+    const report = buildStructuredReportPayload();
     const item = (await requestVerificationApi(`${PROGRAM_BASE}/submissions`, apiToken, {
       method: "POST",
-      headers: { "Content-Type": "application/json", "Idempotency-Key": key },
-      body: JSON.stringify({ claim: "donation-share-inflation", targetSha256: scopeProgram.targetSha256 }),
+      headers: writeHeaders(apiToken, key),
+      body: JSON.stringify({
+        claim: "donation-share-inflation",
+        targetSha256: scopeProgram.targetSha256,
+        ...(report ? { report } : {}),
+      }),
     })) as ProgramSubmission;
     pendingSubmissionKey.current = null;
     if (mounted.current) {
@@ -239,7 +346,7 @@ export function ProgramConsole({ onSubmissionChange, onJobChange }: ProgramConso
     const accepted = parseAcceptance(
       await requestVerificationApi(`${PROGRAM_BASE}/submissions/${submissionId}/jobs`, apiToken, {
         method: "POST",
-        headers: { "Content-Type": "application/json", "Idempotency-Key": key },
+        headers: writeHeaders(apiToken, key),
         body: JSON.stringify({ artifactFormat: "repo-fixture-v1", fixture: selectedFixture }),
       })
     ) as { id: string; state: JobState };
@@ -273,7 +380,8 @@ export function ProgramConsole({ onSubmissionChange, onJobChange }: ProgramConso
 
   async function submitAndVerify() {
     if (busy) return;
-    if (!token.trim()) {
+    const activeToken = token.trim();
+    if (!activeToken && !walletSession) {
       setMessage("Enter the local API token before verifying a PoC.");
       tokenInput.current?.focus();
       return;
@@ -283,15 +391,15 @@ export function ProgramConsole({ onSubmissionChange, onJobChange }: ProgramConso
     setStatusNote("");
     setCanRetryStatus(false);
     try {
-      const { scope, listing } = await refreshScope(token);
+      const { scope, listing } = await refreshScope(activeToken);
       let targetSubmission =
         scope.actor.role === "researcher"
           ? listing.submissions.find(item => item.authorId === scope.actor.id) ?? null
           : null;
       if (!targetSubmission) {
-        targetSubmission = await submitClaim(token, scope.program);
+        targetSubmission = await submitClaim(activeToken, scope.program);
       }
-      await runFixtureJob(targetSubmission.id, fixture, token);
+      await runFixtureJob(targetSubmission.id, fixture, activeToken);
     } catch (error) {
       if (mounted.current) {
         setMessage(`${error instanceof Error ? error.message : "Submission failed."} Press Submit & Verify PoC to retry.`);
@@ -307,7 +415,7 @@ export function ProgramConsole({ onSubmissionChange, onJobChange }: ProgramConso
     setMessage("");
     setStatusNote("");
     try {
-      await submitClaim(token, program);
+      await submitClaim(token.trim(), program);
     } catch (error) {
       if (mounted.current) setMessage(error instanceof Error ? error.message : "Submission failed");
     } finally {
@@ -321,7 +429,7 @@ export function ProgramConsole({ onSubmissionChange, onJobChange }: ProgramConso
     setMessage("");
     setCanRetryStatus(false);
     try {
-      await runFixtureJob(submissionId, selectedFixture, token);
+      await runFixtureJob(submissionId, selectedFixture, token.trim());
     } catch (error) {
       if (mounted.current) setMessage(error instanceof Error ? error.message : "Run failed");
     } finally {
@@ -346,10 +454,15 @@ export function ProgramConsole({ onSubmissionChange, onJobChange }: ProgramConso
           <FixtureSelectorSection
             fixture={fixture}
             onSelect={setFixture}
-            title="Choose a fixture & authenticate"
-            footerNote="Local EVM fixtures only. The API enforces program role, four-run quota, and fixture pins before launching the isolated worker."
+            title="Select fixture & run verification"
+            footerNote="Offline Foundry sandbox · deterministic SHA-256 receipt"
           >
             <div className="space-y-4 border-t border-line pt-5">
+              {walletSession && !token.trim() && (
+                <p className="text-sm text-forest">
+                  Authenticated via Concordium wallet (<code>{walletSession.account.slice(0, 8)}…</code>).
+                </p>
+              )}
               <div>
                 <label htmlFor="program-token" className="mb-2 block text-xs font-semibold text-forest">
                   LOCAL PROGRAM TOKEN
@@ -365,20 +478,21 @@ export function ProgramConsole({ onSubmissionChange, onJobChange }: ProgramConso
                     setToken(event.target.value);
                     resetLoadedState();
                   }}
-                  className="focus-ring w-full rounded-lg border border-line bg-surface px-3 py-3 text-sm"
-                  placeholder="Paste your invited researcher or team token"
-                  aria-describedby="program-token-help"
+                  className="focus-ring w-full rounded-lg border border-line bg-surface px-3 py-2.5 text-sm"
+                  placeholder={walletSession ? "Optional if already signed in with Concordium" : "Paste your invited researcher or team token"}
                 />
-                <p id="program-token-help" className="mt-2 text-xs text-muted">
-                  Held in page memory; never placed in URLs or browser storage. The API determines your role from this token.
-                </p>
               </div>
               <div className="flex flex-wrap gap-3">
+                {!walletSession && !token.trim() && (
+                  <Button type="button" variant="outline" onClick={() => void signInWithWallet()} disabled={busy}>
+                    Sign in with Concordium
+                  </Button>
+                )}
                 <Button
                   type="button"
                   variant="outline"
                   onClick={() => void openProgram()}
-                  disabled={!token.trim() || busy}
+                  disabled={(!token.trim() && !walletSession) || busy}
                 >
                   Open authorized program
                 </Button>
@@ -402,38 +516,33 @@ export function ProgramConsole({ onSubmissionChange, onJobChange }: ProgramConso
 
           {program && actor && (
             <section aria-label="Protected program view">
-              <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
-                <div>
-                  <h2 className="text-2xl font-semibold">Protected program view</h2>
-                </div>
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+                <h2 className="text-xl font-semibold">Protected program view</h2>
                 <span className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface px-3 py-1 text-xs font-semibold text-forest">
                   <Shield size={14} aria-hidden="true" />
-                  Role: {actor.role}
+                  Role: {actor.role} · {program.runsUsed} / {program.runLimit} runs
                 </span>
               </div>
-              <Card className="p-5 md:p-7">
-                <h3 className="text-xl font-semibold">{program.name}</h3>
-                <p className="mt-2 text-sm text-muted">
-                  Signed in locally as <strong>{actor.role}</strong> (<code>{actor.id}</code>). This in-memory role is configured on the API server.
+              <Card className="p-5">
+                <p className="text-sm text-muted">
+                  Signed in locally as <strong>{actor.role}</strong> (<code>{actor.id}</code>).
                 </p>
-                <dl className="opportunity-scope mt-4 text-sm">
-                  <div><dt>Target</dt><dd>{program.target}</dd></div>
-                  <div><dt>Target SHA-256</dt><dd className="mono-data">{program.targetSha256}</dd></div>
-                  <div><dt>Trusted oracle</dt><dd>{program.oracle}</dd></div>
-                  <div><dt>Runs used</dt><dd>{program.runsUsed} / {program.runLimit}</dd></div>
-                </dl>
-                <div className="mt-5 border-t border-line pt-5">
-                  <h4 className="text-sm font-semibold">Rules and authorization</h4>
-                  <p className="mt-1 text-sm text-muted">{program.authorization}</p>
-                  <ul className="mt-2 list-disc pl-5 text-sm text-muted">
+                <details className="mt-3 text-sm" open={actor.role === "team"}>
+                  <summary className="cursor-pointer font-medium text-forest">Program scope &amp; digest details</summary>
+                  <dl className="opportunity-scope mt-3 text-sm">
+                    <div><dt>Target</dt><dd>{program.target}</dd></div>
+                    <div><dt>Target SHA-256</dt><dd className="mono-data">{program.targetSha256}</dd></div>
+                    <div><dt>Trusted oracle</dt><dd>{program.oracle}</dd></div>
+                  </dl>
+                  <ul className="mt-3 list-disc pl-5 text-xs text-muted">
                     {program.rules.map(rule => (
                       <li key={rule}>{rule}</li>
                     ))}
                   </ul>
-                </div>
-                <div className="mt-6 border-t border-line pt-5">
+                </details>
+                <div className="mt-4 border-t border-line pt-4">
                   <div className="flex flex-wrap items-center justify-between gap-3">
-                    <h4 className="text-lg font-semibold">Private submissions</h4>
+                    <h4 className="text-base font-semibold">Private submissions</h4>
                     {actor.role === "researcher" && (
                       <Button
                         type="button"
@@ -446,17 +555,17 @@ export function ProgramConsole({ onSubmissionChange, onJobChange }: ProgramConso
                     )}
                   </div>
                   {submissions.length === 0 ? (
-                    <p className="mt-3 text-sm text-muted">No submissions in this server session.</p>
+                    <p className="mt-2 text-sm text-muted">No submissions yet.</p>
                   ) : (
-                    <div className="mt-4 space-y-4">
+                    <div className="mt-3 space-y-3">
                       {submissions.map(item => (
-                        <article key={item.id} className="rounded-lg border border-line bg-page p-4">
-                          <h5 className="text-base font-semibold">{item.claim}</h5>
-                          <p className="mono-data mt-1 text-xs text-muted">
-                            {item.id} · {item.authorId}
-                          </p>
+                        <article key={item.id} className="rounded-lg border border-line bg-page p-3">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <h5 className="text-sm font-semibold">{item.report?.title ?? item.claim}</h5>
+                            <span className="mono-data text-xs text-muted">{item.claim} · {item.authorId}</span>
+                          </div>
                           {actor.role === "researcher" && (
-                            <div className="mt-3 flex flex-wrap gap-2">
+                            <div className="mt-2 flex flex-wrap gap-2">
                               {program.allowedFixtures.map(allowed => (
                                 <Button
                                   key={allowed}
@@ -471,15 +580,15 @@ export function ProgramConsole({ onSubmissionChange, onJobChange }: ProgramConso
                             </div>
                           )}
                           {item.jobIds.length > 0 && (
-                            <ul className="mt-3 space-y-2 border-t border-line pt-3">
+                            <ul className="mt-2 flex flex-wrap gap-3 border-t border-line pt-2">
                               {item.jobIds.map(id => (
                                 <li key={id}>
                                   <button
                                     type="button"
-                                    className="focus-ring text-left text-sm font-medium text-forest underline underline-offset-4"
+                                    className="focus-ring text-left text-xs font-medium text-forest underline underline-offset-4"
                                     onClick={() => void inspect(id)}
                                   >
-                                    View private job {id}
+                                    View private job {id.slice(0, 8)}…
                                   </button>
                                 </li>
                               ))}
@@ -501,11 +610,18 @@ export function ProgramConsole({ onSubmissionChange, onJobChange }: ProgramConso
             onRetry={() => {
               if (!current) return;
               setMessage("");
-              void poll(current.id, current.fixture, token);
+              void poll(current.id, current.fixture, token.trim());
             }}
           />
 
           <EvidencePanel job={current} fixture={currentFixture} copied={copyLabel} onCopy={() => void copyEvidence()} />
+          {current?.state === "finished" && (
+            <div className="flex justify-end">
+              <Link href="/inbox" className="site-action site-action-dark focus-ring">
+                Review in Inbox &amp; Settle via x402 <ArrowRight size={16} aria-hidden="true" />
+              </Link>
+            </div>
+          )}
         </div>
 
         <RunComparisonAside jobs={jobs} lastByFixture={lastByFixture} />

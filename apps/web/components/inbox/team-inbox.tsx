@@ -400,7 +400,6 @@ export function TeamInbox() {
     <main id="main" className="site-shell inbox-page">
       <div className="inbox-top">
         <div>
-          <p className="eyebrow">PRIVATE PROGRAM INBOX</p>
           <h1>Findings, private receipts &amp; triage</h1>
         </div>
         <button type="button" className="report-secondary focus-ring" onClick={() => void loadInbox()} disabled={loading}>
@@ -511,7 +510,7 @@ export function TeamInbox() {
               <article className="inbox-timeline-card" aria-label="Submission verification timeline">
                 <div className="inbox-timeline-head">
                   <div>
-                    <span className="eyebrow">{activeSubmission.programName ?? activeSubmission.programId}</span>
+                    <p className="text-xs text-muted">{activeSubmission.programName ?? activeSubmission.programId}</p>
                     <h2>{activeSubmission.report?.title ?? `Submission: ${activeSubmission.claim ?? activeSubmission.pocFileName ?? activeSubmission.id.slice(0, 8)}`}</h2>
                   </div>
                   <span className="status-chip">

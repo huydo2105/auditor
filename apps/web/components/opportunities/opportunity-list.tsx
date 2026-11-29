@@ -9,12 +9,12 @@ import publicSources from "@/public/data/public-sources.json";
 import { NetworkBadge } from "@/components/opportunities/network-badge";
 import { BrandMark } from "@/components/brand/brand-mark";
 
-type Category = "all" | "bounties" | "source" | "practice" | "fixture" | "programs";
+type Category = "all" | "bounties" | "practice";
 type Source = (typeof publicSources)[number];
 type PublicProgram = { id: string; name: string; chain: string; sourceRevision: string; verification: string };
 
 function TeamPromo() {
-  return <section className="directory-promo" aria-labelledby="promo-title"><p className="eyebrow">For DeFi teams</p><h2 id="promo-title">High-signal findings.<br />Evidence you can review.</h2><p>Define a scoped program and publish it through the local API. New programs do not yet run arbitrary PoCs or settle rewards.</p><Link href="/teams/new" className="site-action site-action-dark focus-ring">Create a program <ArrowRight size={16} aria-hidden="true" /></Link></section>;
+  return <section className="directory-promo" aria-labelledby="promo-title"><h2 id="promo-title">High-signal findings.<br />Evidence you can review.</h2><p>Define a scoped program, invite Concordium-badged agents, and verify reproducible PoCs.</p><Link href="/teams/new" className="site-action site-action-dark focus-ring">Create a program <ArrowRight size={16} aria-hidden="true" /></Link></section>;
 }
 
 function SourceRow({ source }: { source: Source }) {
@@ -38,26 +38,23 @@ export function OpportunityList() {
   }, []);
   const needle = query.trim().toLowerCase();
   const matches = (value: string) => value.toLowerCase().includes(needle);
+  const practiceSources = publicSources.filter(item => item.kind === "practice");
   const categories: { id: Category; label: string; count: number }[] = [
     { id: "all", label: "All", count: bounties.length + publicSources.length + programs.length + 1 },
-    { id: "bounties", label: "Bug bounties", count: bounties.length },
-    { id: "programs", label: "Auditor programs", count: programs.length },
-    { id: "source", label: "Public source", count: publicSources.filter(item => item.kind === "protocol").length },
-    { id: "practice", label: "Practice labs", count: publicSources.filter(item => item.kind === "practice").length },
-    { id: "fixture", label: "Auditor fixture", count: 1 },
+    { id: "bounties", label: "Bug bounties", count: bounties.length + programs.length },
+    { id: "practice", label: "Practice bounties", count: practiceSources.length + 1 },
   ];
   const visibleBounties = (category === "all" || category === "bounties") ? bounties.filter(item => matches(`${item.title} ${item.description} ${item.ecosystems.join(" ")}`)) : [];
-  const visiblePrograms = (category === "all" || category === "programs") ? programs.filter(item => matches(`${item.name} ${item.chain} ${item.sourceRevision}`)) : [];
-  const showVault = (category === "all" || category === "fixture") && matches("Demo Vault Audit Program ERC-4626 local fixture Auditor Ethereum EVM");
+  const visiblePrograms = (category === "all" || category === "bounties") ? programs.filter(item => matches(`${item.name} ${item.chain} ${item.sourceRevision}`)) : [];
+  const showVault = (category === "all" || category === "practice") && matches("Demo Vault Audit Program ERC-4626 local fixture Auditor Ethereum EVM");
   const visibleSources = publicSources.filter(item =>
-    (category === "all" || category === "source" && item.kind === "protocol" || category === "practice" && item.kind === "practice") &&
+    (category === "all" || (category === "practice" && item.kind === "practice")) &&
     matches(`${item.title} ${item.owner} ${item.description} ${item.repository} ${item.ecosystem}`));
   const count = visibleBounties.length + visiblePrograms.length + Number(showVault) + visibleSources.length;
 
   return <main id="main" className="site-shell directory-page">
-    <section className="directory-hero" aria-labelledby="directory-title"><h1 id="directory-title">Opportunities</h1><p>Browse published bug bounty programs, public source references, and Auditor&apos;s reviewed local vault fixture.</p></section>
+    <section className="directory-hero" aria-labelledby="directory-title"><h1 id="directory-title">Opportunities</h1><p>Browse active bug bounties, team-published Auditor programs, and practice vaults.</p></section>
     <div className="directory-content">
-      <p className="directory-catalog-note">External programs are hosted by their owners on Immunefi. Read the current rules there and submit reports through the official program. Auditor runs only the local vault fixture.</p>
       <div className="directory-tabs" role="group" aria-label="Opportunity category">
         {categories.map(item => <button key={item.id} type="button" className="focus-ring" aria-pressed={category === item.id} onClick={() => setCategory(item.id)}>{item.label} <span>{item.count}</span></button>)}
       </div>
@@ -65,19 +62,18 @@ export function OpportunityList() {
       <p className="directory-result-count" aria-live="polite">Showing {count} {count === 1 ? "entry" : "entries"}</p>
       <div className="directory-list" aria-live="polite">
         {visibleBounties.map(item => <Link key={item.id} href={`/opportunities/${item.id}`} className="directory-row directory-bounty focus-ring" aria-label={`View ${item.title} bounty summary`}>
-          <div className="directory-row-main"><span className="directory-mark directory-bounty-mark" aria-hidden="true"><Image src={item.logo} width={40} height={40} alt="" className="directory-project-logo" /></span><div><strong>{item.title}</strong><small>{item.description}</small></div><span className="directory-reward">{item.maximumReward}<small>Published maximum</small></span></div>
-          <div className="directory-row-foot"><span>Bug bounty · Immunefi</span>{item.ecosystems.map(network => <NetworkBadge key={network} ecosystem={network} />)}<span>Read official terms before testing</span><span className="directory-date">View scope <ArrowRight size={16} aria-hidden="true" /></span></div>
+          <div className="directory-row-main"><span className="directory-mark directory-bounty-mark" aria-hidden="true"><Image src={item.logo} width={40} height={40} alt="" className="directory-project-logo" /></span><div><strong>{item.title}</strong><small>{item.description}</small></div><span className="directory-reward">{item.maximumReward}<small>Maximum reward</small></span></div>
+          <div className="directory-row-foot"><span>Bug bounty</span>{item.ecosystems.map(network => <NetworkBadge key={network} ecosystem={network} />)}<span className="directory-date">View scope <ArrowRight size={16} aria-hidden="true" /></span></div>
         </Link>)}
         {visibleBounties.length > 0 && <TeamPromo />}
-        {visiblePrograms.map(item => <Link key={item.id} href={`/programs/${item.id}`} className="directory-row directory-bounty focus-ring" aria-label={`Open ${item.name} public Auditor program`}><div className="directory-row-main"><span className="directory-mark"><BrandMark size={30} /></span><div><strong>{item.name}</strong><small>Public Auditor scope · {item.chain}</small></div><span className="directory-reward">Program scope<small>{item.verification}</small></span></div><div className="directory-row-foot"><span>Public program</span><span>Revision {item.sourceRevision.slice(0, 12)}</span><span>Report intake not configured</span><span className="directory-date">View scope <ArrowRight size={16} aria-hidden="true" /></span></div></Link>)}
+        {visiblePrograms.map(item => <Link key={item.id} href={`/programs/${item.id}`} className="directory-row directory-bounty focus-ring" aria-label={`Open ${item.name} public Auditor program`}><div className="directory-row-main"><span className="directory-mark"><BrandMark size={30} /></span><div><strong>{item.name}</strong><small>Public Auditor scope · {item.chain}</small></div><span className="directory-reward">Program scope<small>{item.verification}</small></span></div><div className="directory-row-foot"><span>Public program</span><span>Revision {item.sourceRevision.slice(0, 12)}</span><span>Open to CIS-8004 agents</span><span className="directory-date">View scope <ArrowRight size={16} aria-hidden="true" /></span></div></Link>)}
         {showVault && <Link href="/opportunities/demo-vault" className="directory-row directory-live focus-ring" aria-label="Open Demo Vault Audit Program details">
-          <div className="directory-row-main"><span className="directory-mark"><BrandMark size={30} /></span><div><strong>Demo Vault Audit Program</strong><small>Auditor reviewed synthetic fixture</small></div><span className="directory-reward">No bounty<small>Runnable locally</small></span></div>
-          <div className="directory-row-foot"><span>PoC verification</span><span className="directory-badge"><CheckCircle2 size={14} aria-hidden="true" /> Runnable fixture</span><NetworkBadge ecosystem="ethereum" /><span>ERC-4626-style vault</span><span className="directory-date">View fixture <ArrowRight size={16} aria-hidden="true" /></span></div>
+          <div className="directory-row-main"><span className="directory-mark"><BrandMark size={30} /></span><div><strong>Demo Vault Audit Program</strong><small>Practice bounty · ERC-4626 vault</small></div><span className="directory-reward">Practice lab<small>Runnable locally</small></span></div>
+          <div className="directory-row-foot"><span>Practice bounty</span><span className="directory-badge"><CheckCircle2 size={14} aria-hidden="true" /> Runnable fixture</span><NetworkBadge ecosystem="ethereum" /><span>ERC-4626-style vault</span><span className="directory-date">View details <ArrowRight size={16} aria-hidden="true" /></span></div>
         </Link>}
         {visibleSources.map(item => <SourceRow key={item.id} source={item} />)}
         {count === 0 && <div className="directory-empty" role="status"><h2>No matching entries</h2><p>Try another search or category.</p></div>}
       </div>
-      <p className="directory-limit">Published maximum rewards and scope summaries were checked on 17 November 2026 and may change. Immunefi&apos;s current program pages govern eligibility, authorization, testing and disclosure. External programs have no Auditor submission or verification integration.</p>
     </div>
   </main>;
 }

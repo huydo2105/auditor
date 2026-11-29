@@ -3,6 +3,7 @@ import { expect, test } from "@playwright/test";
 import { AccountAddress, buildBasicAccountSigner, signMessage } from "@concordium/web-sdk";
 import { privateKeyToAccount } from "viem/accounts";
 import { createApiServer } from "../../../api/server.mjs";
+import { DEMO_PROGRAM } from "../../../api/program.mjs";
 import { createAgentGatewayClient } from "../../../../packages/agent-gateway/client.mjs";
 import { createMcpHandler } from "../../../../packages/agent-gateway/mcp-server.mjs";
 import { EXPLOIT_ORACLE_MARKER } from "../../../../workers/sandbox/arbitrary-runner.mjs";
@@ -81,6 +82,7 @@ function registryFixture(badge: string, privateKey: `0x${string}`, ownerAccount:
 test("full custom bounty workflow: team badge & visibility controls, MCP PoC audit, Profile Findings, Inbox triage, Testnet anchor, and x402 settlement", async ({ browser, baseURL }, testInfo) => {
   const pageOrigin = new URL(baseURL ?? "http://127.0.0.1:3100").origin;
   const team = makeWalletIdentity(0x71);
+  const researcher = makeWalletIdentity(0x72);
   const badgeRegistry = new Map([[INVITED_BADGE, registryFixture(INVITED_BADGE, INVITED_KEY, team.account)]]);
   const server = createApiServer({
     token: "e2e-custom-operator-token-thirty-two-chars-001",
@@ -89,13 +91,27 @@ test("full custom bounty workflow: team badge & visibility controls, MCP PoC aud
     agentDomain: DOMAIN,
     invitedAgentBadges: [INVITED_BADGE],
     teamAccounts: [team.account],
+    invitedResearcherAccounts: [researcher.account],
     allowedOrigins: [pageOrigin, "http://127.0.0.1:3100", "http://localhost:3100", "http://127.0.0.1:3000", "http://localhost:3000"],
-    lookupAccountInfo: async (acc: string) => (acc === team.account ? team.accountInfo : null),
+    lookupAccountInfo: async (acc: string) =>
+      acc === team.account ? team.accountInfo : acc === researcher.account ? researcher.accountInfo : null,
     lookupAgent: async (badge: string) => {
       const entry = badgeRegistry.get(badge);
       if (!entry) throw new Error("badge not found");
       return entry;
     },
+    execute: async (_kind: string, body: { fixture: string }) => ({
+      status: body.fixture === "vulnerable" ? "reproduced" : "not_reproduced",
+      reason: body.fixture === "vulnerable" ? "trusted invariant passed" : "patched vault resisted exploit",
+      exitCode: 0,
+      receipt: {
+        receiptHash: (body.fixture === "vulnerable" ? "b" : "c").repeat(64),
+        input: { sourceSha256: DEMO_PROGRAM.workerInputSha256 },
+      },
+      financialEvidence: body.fixture === "vulnerable"
+        ? { attackerBefore: "100", attackerAfter: "201", victimShares: "0" }
+        : { attackerBefore: "100", attackerAfter: "100", victimShares: "200" },
+    }),
     executeArbitrary: async ({
       programId,
       submissionId,
@@ -324,6 +340,145 @@ test("full custom bounty workflow: team badge & visibility controls, MCP PoC aud
     await page.screenshot({ path: testInfo.outputPath("04-inbox-settled.png"), fullPage: true });
 
     await context.close();
+  } finally {
+    await new Promise<void>(resolve => {
+      (server as unknown as { closeAllConnections?: () => void }).closeAllConnections?.();
+      server.close(() => resolve());
+    });
+  }
+});
+
+test("researcher perspective: 3-tab Opportunities, Step 3 MCP autofill, and minimalist Step 4 Concordium verification", async ({ browser, baseURL }, testInfo) => {
+  const pageOrigin = new URL(baseURL ?? "http://127.0.0.1:3100").origin;
+  const researcher = makeWalletIdentity(0x72);
+  const server = createApiServer({
+    token: "e2e-researcher-operator-token-32-chars-00001",
+    teamToken: "e2e-researcher-team-token-at-least-32-chars-02",
+    researcherToken: "e2e-researcher-token-at-least-32-chars-00003",
+    invitedResearcherAccounts: [researcher.account],
+    allowedOrigins: [pageOrigin, "http://127.0.0.1:3100", "http://localhost:3100", "http://127.0.0.1:3000", "http://localhost:3000"],
+    lookupAccountInfo: async (acc: string) => (acc === researcher.account ? researcher.accountInfo : null),
+    execute: async (_kind: string, body: { fixture: string }) => ({
+      status: body.fixture === "vulnerable" ? "reproduced" : "not_reproduced",
+      reason: body.fixture === "vulnerable" ? "trusted invariant passed" : "patched vault resisted exploit",
+      exitCode: 0,
+      receipt: {
+        receiptHash: (body.fixture === "vulnerable" ? "b" : "c").repeat(64),
+        input: { sourceSha256: DEMO_PROGRAM.workerInputSha256 },
+      },
+      financialEvidence: body.fixture === "vulnerable"
+        ? { attackerBefore: "100", attackerAfter: "201", victimShares: "0" }
+        : { attackerBefore: "100", attackerAfter: "100", victimShares: "200" },
+    }),
+  } as unknown as Parameters<typeof createApiServer>[0]);
+
+  await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
+  const apiOrigin = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+
+  try {
+    // Seed an AI agent (MCP) finding submission so Step 3 auto-loads it
+    const rCh = await (await fetch(`${apiOrigin}/v1/auth/concordium/challenge`, {
+      method: "POST",
+      headers: { origin: pageOrigin, "content-type": "application/json" },
+      body: JSON.stringify({ account: researcher.account }),
+    })).json();
+    const rVerifyRes = await fetch(`${apiOrigin}/v1/auth/concordium/verify`, {
+      method: "POST",
+      headers: { origin: pageOrigin, "content-type": "application/json" },
+      body: JSON.stringify({ account: researcher.account, challengeId: rCh.challengeId, signature: await researcher.sign(rCh.message) }),
+    });
+    const rCookie = rVerifyRes.headers.get("set-cookie")!.split(";")[0];
+    const rCsrf = (await rVerifyRes.json()).csrfToken;
+
+    await fetch(`${apiOrigin}/v1/programs/demo-vault/submissions`, {
+      method: "POST",
+      headers: {
+        origin: pageOrigin,
+        cookie: rCookie,
+        "x-auditor-csrf": rCsrf,
+        "content-type": "application/json",
+        "idempotency-key": "demo-mcp-autofill-1",
+      },
+      body: JSON.stringify({
+        claim: "donation-share-inflation",
+        targetSha256: DEMO_PROGRAM.targetSha256,
+        report: {
+          title: "First-depositor share inflation zeros victim shares",
+          location: "contracts/evm/FixtureVault.sol#previewDeposit",
+          rootCause: "Share ratio uses raw token balance instead of virtual shares.",
+          impact: "Attacker steals victim's subsequent deposit via donation inflation.",
+          invariant: "A non-zero honest deposit must always receive positive shares.",
+          reproduction: "Donate to VulnerableVault before victim calls deposit(200).",
+          tools: "BYO MCP AI Agent + Foundry",
+        },
+      }),
+    });
+
+    const rContext = await browser.newContext({
+      baseURL,
+      viewport: { width: 1280, height: 800 },
+      ...(process.env.AUDITOR_RECORD_VIDEO === "1"
+        ? { recordVideo: { dir: testInfo.outputPath("researcher-video"), size: { width: 1280, height: 800 } } }
+        : {}),
+    });
+    const rPage = await rContext.newPage();
+    await rPage.exposeFunction("__e2eSignResearcher", async (message: string) => researcher.sign(message));
+    await rPage.addInitScript((account: string) => {
+      (window as unknown as Record<string, unknown>).concordium = {
+        requestAccounts: async () => [account],
+        connect: async () => account,
+        signMessage: async (_account: string, msg: string) =>
+          (window as unknown as { __e2eSignResearcher: (m: string) => Promise<unknown> }).__e2eSignResearcher(msg),
+      };
+    }, researcher.account);
+    await rContext.route("**/v1/**", async route => {
+      const req = route.request();
+      const url = new URL(req.url());
+      const cookies = await rContext.cookies(pageOrigin);
+      const cookieHeader = cookies.map(c => `${c.name}=${c.value}`).join("; ");
+      const headers: Record<string, string> = {};
+      if (cookieHeader) headers.cookie = cookieHeader;
+      for (const name of ["authorization", "content-type", "idempotency-key", "origin", "x-auditor-csrf", "x-payment"]) {
+        const value = req.headers()[name];
+        if (value) headers[name] = value;
+      }
+      if (!headers.origin) headers.origin = pageOrigin;
+      const upstream = await fetch(`${apiOrigin}${url.pathname}`, {
+        method: req.method(),
+        headers,
+        body: req.postData() ?? undefined,
+      });
+      const outHeaders: Record<string, string> = { "content-type": "application/json; charset=utf-8" };
+      const setCookie = upstream.headers.get("set-cookie");
+      if (setCookie) outHeaders["set-cookie"] = setCookie;
+      return route.fulfill({ status: upstream.status, headers: outHeaders, body: await upstream.text() });
+    });
+
+    await rPage.goto("/get-started");
+    const catButtons = rPage.getByRole("group", { name: "Opportunity category" }).getByRole("button");
+    await expect(catButtons).toHaveCount(3);
+    await rPage.getByRole("group", { name: "Opportunity category" }).getByRole("button", { name: /Practice bounties/ }).click();
+    await expect(rPage.getByRole("link", { name: "Open Demo Vault Audit Program details" })).toBeVisible();
+    await rPage.screenshot({ path: testInfo.outputPath("05-opportunities-practice.png"), fullPage: true });
+
+    await rPage.getByRole("link", { name: "Open Demo Vault Audit Program details" }).click();
+    await rPage.getByRole("link", { name: "Enter authorized program" }).click();
+    await rPage.getByRole("button", { name: /Verify evidence/ }).click();
+    await rPage.getByRole("button", { name: "Sign in with Concordium" }).click();
+    await expect(rPage.getByText("Authenticated via Concordium wallet")).toBeVisible();
+
+    await rPage.getByRole("button", { name: /Draft the finding/ }).click();
+    await rPage.getByRole("button", { name: "Load from MCP Agent" }).click();
+    await expect(rPage.getByLabel("Claim title")).toHaveValue("First-depositor share inflation zeros victim shares");
+    await rPage.screenshot({ path: testInfo.outputPath("06-researcher-step3-mcp-autofill.png"), fullPage: true });
+
+    await rPage.getByRole("button", { name: "Review and verify" }).click();
+    await rPage.getByRole("button", { name: /Submit & Verify PoC/ }).click();
+    await expect(rPage.getByTestId("finding-status")).toContainText("Reproduced", { timeout: 10_000 });
+    await expect(rPage.locator("#evidence")).toContainText("b".repeat(64));
+    await rPage.screenshot({ path: testInfo.outputPath("07-researcher-step4-verified.png"), fullPage: true });
+
+    await rContext.close();
   } finally {
     await new Promise<void>(resolve => {
       (server as unknown as { closeAllConnections?: () => void }).closeAllConnections?.();

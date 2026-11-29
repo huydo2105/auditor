@@ -4,7 +4,6 @@ import { ArrowRight } from "lucide-react";
 export default function HowItWorksPage() {
   return (
     <main id="main" className="site-shell workflow-guide">
-      <p className="eyebrow">RESEARCHER GUIDE</p>
       <h1>From agent finding to verified evidence.</h1>
       <ol>
         <li>

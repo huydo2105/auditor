@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, ArrowRight, Bot, Check, Clipboard, FileCode2, FileText, LockKeyhole, ShieldCheck } from "lucide-react";
+import { ArrowLeft, ArrowRight, Bot, Check, Clipboard, Download, FileCode2, FileText, ShieldCheck } from "lucide-react";
 import { ProgramConsole, type ProgramSubmission } from "@/components/programs/program-console";
 import type { Job } from "@/lib/types";
 import program from "@/public/data/vault-program.json";
@@ -33,13 +33,11 @@ const stages = [
 
 const agentBrief = `Auditor researcher brief — reviewed local vault fixture
 
-Authorization boundary: Investigate only contracts/evm/FixtureVault.sol (SHA-256 ${targetSha256}) and the checked-in trusted test at test/TrustedVaultWorker.t.sol. This public fixture is not permission to probe a deployed contract, external network, or third-party system.
+Authorization boundary: Investigate contracts/evm/FixtureVault.sol (SHA-256 ${targetSha256}) and test/TrustedVaultWorker.t.sol.
 
-Goal: Review donation-driven share inflation in the ERC-4626-style vault. Compare VulnerableVault with PatchedVault. Focus on share accounting, deposit ordering, rounding, attacker and victim balances, and the invariant that a victim deposit should not mint zero shares after a donation.
+Goal: Review donation-driven share inflation in the ERC-4626-style vault (VulnerableVault vs PatchedVault). Focus on share accounting, deposit ordering, rounding, and ensuring a victim deposit cannot mint zero shares after a donation.
 
-Use your own model and tools locally. Treat generated observations as hypotheses. Return a private report with: claim title; affected source location and root cause; preconditions; impact; expected invariant; exact reproduction steps; and PoC/test reference. Never invent a Foundry verdict, balance, receipt, or bounty decision.
-
-Auditor accepts the reviewed donation-share-inflation claim (with optional structured report) and vulnerable/patched fixture references in Step 4 or via the local signed REST/MCP agent gateway (packages/agent-gateway/mcp-server.mjs) for invited agents. Arbitrary PoC uploads and external bounty intake remain planned, not available here.`;
+Use your own model and tools locally or connect via MCP (packages/agent-gateway/mcp-server.mjs) using submit_finding and verify_poc. Return a report with claim title, location, root cause, impact, invariant, and reproduction steps.`;
 
 function describeFindingStatus(submittedClaim: ProgramSubmission | null, latestJob: Job | null) {
   if (!submittedClaim) {
@@ -69,6 +67,8 @@ export function ReportWizard({ unlockAllSteps = false }: { unlockAllSteps?: bool
   const [draft, setDraft] = useState<Draft>(emptyDraft);
   const [error, setError] = useState("");
   const [copyStatus, setCopyStatus] = useState("");
+  const [mcpStatus, setMcpStatus] = useState("");
+  const [loadingMcp, setLoadingMcp] = useState(false);
   const [submittedClaim, setSubmittedClaim] = useState<ProgramSubmission | null>(null);
   const [latestJob, setLatestJob] = useState<Job | null>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
@@ -77,6 +77,44 @@ export function ReportWizard({ unlockAllSteps = false }: { unlockAllSteps?: bool
   useEffect(() => {
     if (navigated.current) titleRef.current?.focus();
   }, [step]);
+
+  async function loadFromMcp(silent = false) {
+    if (!silent) {
+      setLoadingMcp(true);
+      setMcpStatus("");
+    }
+    try {
+      const res = await fetch("/v1/programs/demo-vault/submissions", { credentials: "same-origin", cache: "no-store" });
+      if (!res.ok) {
+        if (!silent) setMcpStatus("Sign in with your Concordium wallet to load MCP submissions directly.");
+        return;
+      }
+      const data = (await res.json()) as { submissions?: ProgramSubmission[] };
+      const subs = Array.isArray(data.submissions) ? data.submissions : [];
+      const withReport = [...subs].reverse().find(s => s.report?.title) ?? subs[subs.length - 1];
+      if (!withReport) {
+        if (!silent) setMcpStatus("No MCP submission found yet — fill the form below or run submit_finding via MCP.");
+        return;
+      }
+      if (withReport.report) {
+        setDraft({
+          title: withReport.report.title,
+          location: withReport.report.location,
+          cause: withReport.report.rootCause,
+          impact: withReport.report.impact,
+          invariant: withReport.report.invariant,
+          reproduction: withReport.report.reproduction,
+          tools: withReport.report.tools ?? "",
+        });
+      }
+      setSubmittedClaim(withReport);
+      setMcpStatus(`Loaded submission ${withReport.id.slice(0, 8)}… from MCP/session.`);
+    } catch {
+      if (!silent) setMcpStatus("Verification API unavailable — enter your report below.");
+    } finally {
+      if (!silent) setLoadingMcp(false);
+    }
+  }
 
   function goTo(next: number) {
     navigated.current = true;
@@ -113,14 +151,13 @@ export function ReportWizard({ unlockAllSteps = false }: { unlockAllSteps?: bool
         <ArrowLeft size={16} aria-hidden="true" /> Vault program
       </Link>
       <header className="report-wizard-hero">
-        <p className="eyebrow">Demo Vault Audit Program</p>
         <h1>
           Turn an agent finding
           <br />
           into evidence.
         </h1>
         <p>
-          Review the authorized Demo Vault scope, brief your own agent, prepare a finding draft, then submit and verify the reviewed claim with your program token.
+          Inspect the scope, run your AI agent via MCP or locally, load or draft your report, and verify the PoC in one click.
         </p>
       </header>
       <div className="report-wizard-layout">
@@ -159,7 +196,7 @@ export function ReportWizard({ unlockAllSteps = false }: { unlockAllSteps?: bool
                 Know what you may investigate.
               </h2>
               <p>
-                The only runnable program today is the reviewed Demo Vault fixture. Reading this scope does not authorize testing any deployed contract.
+                Explore the Demo Vault scope and pinned source commit before running your AI agent.
               </p>
               <dl className="report-scope-list">
                 <div><dt>Target source</dt><dd><code>{program.target}</code></dd></div>
@@ -215,7 +252,7 @@ export function ReportWizard({ unlockAllSteps = false }: { unlockAllSteps?: bool
                 {copyStatus}
               </p>
               <p className="report-small-note">
-                A configured local API can verify signed requests from an invited agent. An automated REST/MCP gateway is planned. This brief stays in your browser until you copy it.
+                Connect your AI agent to Auditor via MCP (<code>packages/agent-gateway/mcp-server.mjs</code>), or copy this brief locally and load its output in Step 3.
               </p>
               <div className="report-stage-actions">
                 <button type="button" className="report-secondary focus-ring" onClick={() => goTo(0)}>
@@ -234,8 +271,14 @@ export function ReportWizard({ unlockAllSteps = false }: { unlockAllSteps?: bool
                 Write a reproducible claim.
               </h2>
               <p>
-                Turn your agent&apos;s observations into a report a reviewer could investigate. This draft stays in page memory only as an unsent draft until you submit the reviewed claim in Step 4 with an invited researcher token.
+                Auto-fill from an MCP agent submission or write the structured report below before verifying in Step 4.
               </p>
+              <div className="flex flex-wrap items-center gap-3 mb-4">
+                <button type="button" className="report-secondary focus-ring" disabled={loadingMcp} onClick={() => void loadFromMcp(false)}>
+                  <Download size={15} aria-hidden="true" /> {loadingMcp ? "Loading…" : "Load from MCP Agent"}
+                </button>
+                {mcpStatus && <span role="status" className="text-xs text-muted">{mcpStatus}</span>}
+              </div>
               <div className="report-fields">
                 {fields.map(field => (
                   <div key={field.key}>
@@ -291,11 +334,8 @@ export function ReportWizard({ unlockAllSteps = false }: { unlockAllSteps?: bool
             <section className="report-stage" aria-labelledby="report-stage-title">
               <span className="report-stage-kicker">STEP 04 / 04</span>
               <h2 id="report-stage-title" tabIndex={-1} ref={titleRef}>
-                Test the reviewed PoC.
+                Verify your PoC.
               </h2>
-              <p>
-                Submit the reviewed vault claim using your invited researcher token to run the vulnerable or patched Foundry job, or open the protected program view with the team token to inspect submitted claims and private evidence.
-              </p>
               <div className="report-review" data-testid="finding-status" aria-live="polite">
                 <div className="report-review-head">
                   <h3>{lifecycle.label}</h3>
@@ -326,16 +366,10 @@ export function ReportWizard({ unlockAllSteps = false }: { unlockAllSteps?: bool
                   </dl>
                 </div>
               )}
-              <div className="report-boundary">
-                <LockKeyhole size={18} aria-hidden="true" />
-                <p>
-                  The Demo Vault API accepts only the reviewed <code>donation-share-inflation</code> claim and vulnerable or patched local fixture references. The API assigns your role from the bearer token; changing pages never grants access, and neither tokens nor private evidence are saved in URLs or browser storage.
-                </p>
-              </div>
             </section>
           )}
           <div hidden={step !== 3}>
-            <ProgramConsole onSubmissionChange={setSubmittedClaim} onJobChange={setLatestJob} />
+            <ProgramConsole onSubmissionChange={setSubmittedClaim} onJobChange={setLatestJob} draftReport={draft} />
           </div>
         </div>
       </div>

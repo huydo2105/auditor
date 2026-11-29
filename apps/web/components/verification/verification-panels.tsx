@@ -24,15 +24,16 @@ const stageLabel = {
   pending: "Pending",
 } as const;
 
-/** Fetch a JSON endpoint with a Bearer token held only in memory. */
+/** Fetch a JSON endpoint with a Bearer token in memory or the active Concordium wallet session cookie. */
 export async function requestVerificationApi(path: string, apiToken: string, options: RequestInit = {}) {
   let response: Response;
+  const authHeader: Record<string, string> = apiToken ? { Authorization: `Bearer ${apiToken}` } : {};
   try {
     response = await fetch(path, {
       ...options,
-      credentials: "omit",
+      credentials: apiToken ? "omit" : "same-origin",
       cache: "no-store",
-      headers: { ...options.headers, Authorization: `Bearer ${apiToken}` },
+      headers: { ...options.headers, ...authHeader },
     });
   } catch {
     throw new Error("The verification API is unavailable. Start it and retry.");
@@ -85,7 +86,6 @@ export function FixtureSelectorSection({
             </button>
           ))}
         </div>
-        <p className="mb-1 text-xs font-semibold text-forest">CLAIM / LOCAL REVIEWED FIXTURE</p>
         <h3 className="mb-2 text-xl font-semibold">{FIXTURES[fixture].title}</h3>
         <p className="mb-6 text-sm leading-relaxed text-muted">{FIXTURES[fixture].description}</p>
         <details className="mb-5 rounded-lg border border-line p-4">

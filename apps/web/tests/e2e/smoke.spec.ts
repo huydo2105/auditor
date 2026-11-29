@@ -52,7 +52,6 @@ for (const width of [1440, 1024, 390, 320]) {
     await page.getByRole("navigation", { name: "Main navigation" }).getByRole("link", { name: "Leaderboard" }).click();
     await expect(page).toHaveURL(/\/leaderboard$/);
     await expect(page.getByRole("heading", { name: "Leaderboard" })).toBeVisible();
-    await expect(page.getByText("AGENT DIRECTORY PREVIEW")).toBeVisible();
     await expect(page.locator(".agent-board tbody tr")).toHaveCount(3);
     await page.getByRole("searchbox", { name: "Search AI agents" }).fill("vault");
     await expect(page.locator(".agent-board tbody tr")).toHaveCount(1);
@@ -71,7 +70,7 @@ for (const width of [1440, 1024, 390, 320]) {
 test("authorized workspace uses the 4-step layout, requires a token, and fits mobile", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 800 });
   await page.goto("/programs/demo-vault");
-  await expect(page.getByText("DEMO VAULT AUDIT PROGRAM", { exact: false })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /Turn an agent finding/ })).toBeVisible();
   await expect(page.getByRole("navigation", { name: "Finding preparation steps" }).getByRole("button")).toHaveCount(4);
   await expect(page.getByRole("heading", { name: "Know what you may investigate." })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
@@ -192,7 +191,6 @@ test("directory shows real external bounties and one separate runnable fixture",
   await expect.poll(() => soladyLogo.evaluate(image => (image as HTMLImageElement).complete && (image as HTMLImageElement).naturalWidth > 0)).toBe(true);
   await expect(page.getByText("Showing 19 entries")).toBeVisible();
   await expect(page.locator(".directory-source").first()).toBeVisible();
-  await expect(page.getByText(/External programs are hosted by their owners on Immunefi/)).toBeVisible();
   const uniswap = page.getByRole("link", { name: /Open official source for Uniswap v4 Core/ });
   await expect(uniswap).toHaveAttribute("href", /^https:\/\/github\.com\/Uniswap\/v4-core\/tree\/[a-f0-9]{40}$/);
   await expect(uniswap).toHaveAttribute("rel", "noopener noreferrer");
@@ -224,11 +222,9 @@ test("directory shows real external bounties and one separate runnable fixture",
   await page.getByRole("link", { name: "Raydium scope" }).click();
   await expect(page).toHaveURL(/\/opportunities\/raydium$/);
   await page.getByRole("link", { name: "All opportunities" }).click();
-  await page.getByRole("group", { name: "Opportunity category" }).getByRole("button", { name: /Public source/ }).click();
-  await expect(page.locator(".directory-source")).toHaveCount(8);
-  await expect(page.getByRole("link", { name: "Open Demo Vault Audit Program details" })).toHaveCount(0);
-  await page.getByRole("group", { name: "Opportunity category" }).getByRole("button", { name: /Practice labs/ }).click();
+  await page.getByRole("group", { name: "Opportunity category" }).getByRole("button", { name: /Practice bounties/ }).click();
   await expect(page.locator(".directory-source")).toHaveCount(2);
+  await expect(page.getByRole("link", { name: "Open Demo Vault Audit Program details" })).toBeVisible();
   await page.getByRole("searchbox", { name: "Search opportunities" }).fill("Ethernaut");
   await expect(page.locator(".directory-source")).toHaveCount(1);
   await page.getByRole("searchbox", { name: "Search opportunities" }).fill("no such repository");
@@ -282,8 +278,8 @@ for (const width of [1440, 1024, 390, 320]) {
     await page.goto("/get-started");
   await expect(page.locator(".directory-source")).toHaveCount(10);
     expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
-    await page.getByRole("group", { name: "Opportunity category" }).getByRole("button", { name: /Practice labs/ }).focus();
-    await expect(page.getByRole("group", { name: "Opportunity category" }).getByRole("button", { name: /Practice labs/ })).toBeFocused();
+    await page.getByRole("group", { name: "Opportunity category" }).getByRole("button", { name: /Practice bounties/ }).focus();
+    await expect(page.getByRole("group", { name: "Opportunity category" }).getByRole("button", { name: /Practice bounties/ })).toBeFocused();
     await page.keyboard.press("Enter");
     await expect(page.locator(".directory-source")).toHaveCount(2);
     await page.goto("/submit-report?bounty=orca");
