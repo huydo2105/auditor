@@ -161,6 +161,87 @@ export function createApiServer({ token, teamToken, researcherToken, invitedRese
       job.result = { status: "tool_error", reason: String(error.message || error) };
     }).finally(() => { running = false; pump(); });
   };
+
+  async function handleAnchorJob(req, res, job, programId) {
+    if (job.state !== "finished" || !job.result?.receipt) {
+      return json(res, 409, { error: "finished verification receipt required before anchoring" });
+    }
+    if (job.anchor?.anchored) return json(res, 409, { error: "job receipt already anchored" });
+    const reqKey = req.headers["idempotency-key"];
+    if (typeof reqKey !== "string" || !/^[a-zA-Z0-9_-]{8,64}$/.test(reqKey)) {
+      throw fail(400, "valid Idempotency-Key required");
+    }
+    const digest = job.result.receipt.receiptHash ?? receiptHash(job.result.receipt);
+    const anchorRes = await anchorService.anchorReceipt({
+      programId,
+      sessionId: `job-${job.id}`,
+      receiptSha256: digest,
+      agentBadge: job.authorId?.startsWith("agent:") ? job.authorId.slice(6) : undefined,
+    });
+    if (!anchorRes.anchored) return json(res, 503, anchorRes);
+    job.anchor = anchorRes;
+    return json(res, 201, { anchor: anchorRes, jobId: job.id });
+  }
+
+  async function handleSettleSubmission(req, res, targetSub, programId) {
+    const settleKey = req.headers["idempotency-key"];
+    if (typeof settleKey !== "string" || !/^[a-zA-Z0-9_-]{8,64}$/.test(settleKey)) {
+      throw fail(400, "valid Idempotency-Key required");
+    }
+    const settleBody = await readBody(req);
+    if (!settleBody || typeof settleBody !== "object" || Array.isArray(settleBody)) {
+      throw fail(400, "settlement payload required");
+    }
+    const settleScopeKey = `${programId}:settle:${targetSub.id}:${settleKey}`;
+    const settleFingerprint = sha(JSON.stringify([programId, targetSub.id, settleBody]));
+    const priorSettle = idempotency.get(settleScopeKey);
+    if (priorSettle) {
+      return priorSettle.fingerprint === settleFingerprint
+        ? json(res, 200, { settlement: targetSub.settlement, submission: targetSub })
+        : json(res, 409, { error: "idempotency key reused for a different settlement" });
+    }
+    if (targetSub.settlement?.settled) throw fail(409, "submission already settled");
+    const vulnJob = (targetSub.jobIds ?? []).map(id => jobs.get(id)).find(
+      j => j?.state === "finished" && j.result?.status === "reproduced" && j.result?.receipt,
+    );
+    const patchJob = (targetSub.patchRetestJobIds ?? []).map(id => jobs.get(id)).find(
+      j => j?.state === "finished" && j.result?.status === "not_reproduced" && j.result?.receipt,
+    );
+    if (!vulnJob || !patchJob) {
+      return json(res, 409, { error: "both finished reproduced exploit receipt and not_reproduced patch retest receipt are required before settlement" });
+    }
+    const receiptSha256 = vulnJob.result.receipt.receiptHash ?? receiptHash(vulnJob.result.receipt);
+    const patchReceiptSha256 = patchJob.result.receipt.receiptHash ?? receiptHash(patchJob.result.receipt);
+    const terms = buildPaymentTerms({
+      programId,
+      submissionId: targetSub.id,
+      amount: settleBody.amount,
+      recipient: settleBody.recipient,
+      receiptSha256,
+      patchReceiptSha256,
+      spendingCap: x402Cap,
+    });
+    const paymentHeader = req.headers["x-payment"];
+    if (!paymentHeader) {
+      return json(
+        res,
+        402,
+        { error: "payment required", x402: terms },
+        { "x-payment-required": Buffer.from(JSON.stringify(terms)).toString("base64") },
+      );
+    }
+    const settlement = await verifyX402Payment({
+      headerValue: paymentHeader,
+      terms,
+      usedTxHashes,
+      verifyOnChain: verifyPaymentOnChain,
+      now,
+    });
+    targetSub.settlement = settlement;
+    idempotency.set(settleScopeKey, { fingerprint: settleFingerprint, id: settlement.txHash });
+    return json(res, 200, { settlement, submission: targetSub });
+  }
+
   return createServer(async (req, res) => {
     const path = new URL(req.url, "http://localhost").pathname;
     res.setHeader("content-security-policy", "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'");
@@ -223,6 +304,40 @@ export function createApiServer({ token, teamToken, researcherToken, invitedRese
         return json(res, error.status ?? 500, { error: error.status ? error.message : "internal error" });
       }
     }
+    if (req.method === "GET" && /^\/v1\/agents\/[1-9A-HJ-NP-Za-km-z]{15,40}$/.test(path)) {
+      const authKey = `${req.socket.remoteAddress}:agent-check:read`;
+      const authNow = now();
+      const prev = buckets.get(authKey);
+      const nextBucket = !prev || authNow - prev.start >= 60_000 ? { start: authNow, count: 0 } : prev;
+      nextBucket.count++;
+      buckets.set(authKey, nextBucket);
+      if (nextBucket.count > 60) return json(res, 429, { error: "rate limit exceeded" });
+      const account = walletAuth.accountFromCookie({ cookieHeader: req.headers.cookie, method: "GET" });
+      if (!account) return json(res, 401, { error: "wallet session required" });
+      const badgeId = path.slice("/v1/agents/".length);
+      try {
+        const { check, agent, binding } = await lookupAgent(badgeId);
+        const key = agent?.external_reference?.key;
+        return json(res, 200, {
+          badge: badgeId,
+          valid: Boolean(check?.badge_valid && check?.checks?.hash_matches_on_chain && agent?.status === "Active" && binding?.status === "Active"),
+          network: check?.network ?? agent?.network ?? "testnet",
+          status: agent?.status ?? check?.on_chain?.status ?? "Unknown",
+          ownerAccount: agent?.owner_account ?? check?.on_chain?.owner_account ?? null,
+          agentUri: agent?.agent_uri ?? check?.on_chain?.agent_uri ?? null,
+          metadataHashHex: agent?.metadata_hash_hex ?? null,
+          hashMatchesOnChain: Boolean(check?.checks?.hash_matches_on_chain),
+          cis8Key: key ? {
+            keyType: key.key_type,
+            namespace: key.namespace,
+            publicKeyHex: key.public_key_hex,
+            bindingStatus: binding?.status ?? null,
+          } : null,
+        });
+      } catch {
+        return json(res, 404, { error: "agent badge not found or registry unavailable" });
+      }
+    }
     const programParts = path.split("/").slice(3);
     const dynamicId = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
     const isDynamicProgram = path === "/v1/programs" || path === "/v1/programs/mine"
@@ -276,15 +391,20 @@ export function createApiServer({ token, teamToken, researcherToken, invitedRese
         const item = programStore.get(programParts[0]);
         if (!item) return json(res, 404, { error: "program not found" });
         const isOwner = account === item.ownerAccount;
-        const isInvited = item.status === "active" && account && item.invitedResearcherAccounts.includes(account);
+        const isInvited = item.status === "active" && account && (item.invitedResearcherAccounts.includes(account) || item.visibility === "public");
         let agentActor = null;
-        if (item.status === "active" && !account && (req.method === "GET" || req.method === "POST") && agentDomain
-          && item.invitedAgentBadges.includes(req.headers["x-auditor-agent-badge"])) {
+        const reqBadge = req.headers["x-auditor-agent-badge"];
+        const badgeAllowed = typeof reqBadge === "string" && (
+          item.invitedAgentBadges.includes(reqBadge)
+          || (item.visibility === "public" && /^[1-9A-HJ-NP-Za-km-z]{15,40}$/.test(reqBadge))
+        );
+        if (item.status === "active" && !account && (req.method === "GET" || req.method === "POST") && agentDomain && badgeAllowed) {
           const signedBody = req.method === "POST" ? await readRawBody(req, 49_152) : Buffer.alloc(0);
           try {
             pruneExpiredNonces(usedAgentNonces, now());
             agentActor = await authorizeAgentRequest({ headers: req.headers, method: req.method, path,
-              body: signedBody, domain: agentDomain, invitedBadges: item.invitedAgentBadges,
+              body: signedBody, domain: agentDomain,
+              invitedBadges: item.visibility === "public" ? [reqBadge] : item.invitedAgentBadges,
               lookup: lookupAgent, now, usedNonces: usedAgentNonces });
           } catch {
             agentActor = null;
@@ -330,7 +450,7 @@ export function createApiServer({ token, teamToken, researcherToken, invitedRese
           if (!job || job.programId !== item.id || (!isOwner && job.authorId !== dynActor.id)) {
             return json(res, 404, { error: "job not found" });
           }
-          return json(res, 200, {
+            return json(res, 200, {
             id: job.id,
             programId: item.id,
             submissionId: job.submissionId,
@@ -338,6 +458,7 @@ export function createApiServer({ token, teamToken, researcherToken, invitedRese
             state: job.state,
             testContract: job.body.testContract,
             pocFileName: job.body.pocFileName,
+            anchor: job.anchor ?? null,
             result: job.result ? {
               status: job.result.status,
               reason: job.result.reason ?? null,
@@ -345,6 +466,14 @@ export function createApiServer({ token, teamToken, researcherToken, invitedRese
               receiptHash: job.result.receipt?.receiptHash ?? null,
             } : null,
           });
+        }
+        if (req.method === "GET" && programParts.length === 4 && programParts[1] === "jobs"
+          && dynamicId.test(programParts[2]) && programParts[3] === "anchor") {
+          const job = jobs.get(programParts[2]);
+          if (!job || job.programId !== item.id || (!isOwner && job.authorId !== dynActor.id)) {
+            return json(res, 404, { error: "job not found" });
+          }
+          return json(res, 200, job.anchor ?? { anchored: false, jobId: job.id });
         }
         if (req.method === "GET" && programParts.length === 4 && programParts[1] === "jobs"
           && dynamicId.test(programParts[2]) && programParts[3] === "evidence") {
@@ -427,7 +556,11 @@ export function createApiServer({ token, teamToken, researcherToken, invitedRese
               pocSource: validPoc.pocSource,
               ...(body.testContract !== undefined ? { testContract: validPoc.testContract } : {}),
               createdAt: new Date(now()).toISOString(),
+              advisoryNotes: [],
+              triage: null,
               jobIds: [],
+              patchRetestJobIds: [],
+              settlement: null,
             };
             submissions.set(sub.id, sub);
             idempotency.set(scopedKey, { fingerprint, id: sub.id });
@@ -487,6 +620,99 @@ export function createApiServer({ token, teamToken, researcherToken, invitedRese
             || Object.keys(body).join() !== "status") throw fail(400, "invalid status fields");
           return json(res, 200, { program: programStore.changeStatus(item.id, body.status) });
         }
+        if (req.method === "POST" && programParts.length === 2 && programParts[1] === "visibility") {
+          const body = await readBody(req);
+          if (!body || typeof body !== "object" || Array.isArray(body)
+            || Object.keys(body).join() !== "visibility") throw fail(400, "invalid visibility fields");
+          return json(res, 200, { program: programStore.changeVisibility(item.id, body.visibility) });
+        }
+        if (req.method === "POST" && programParts.length === 4 && programParts[1] === "jobs"
+          && dynamicId.test(programParts[2]) && programParts[3] === "anchor") {
+          const job = jobs.get(programParts[2]);
+          if (!job || job.programId !== item.id) return json(res, 404, { error: "job not found" });
+          return await handleAnchorJob(req, res, job, item.id);
+        }
+        if (req.method === "POST" && programParts.length === 4 && programParts[1] === "submissions"
+          && dynamicId.test(programParts[2])
+          && ["agent-note", "triage", "patch-retest", "settle"].includes(programParts[3])) {
+          const targetSub = submissions.get(programParts[2]);
+          if (!targetSub || targetSub.programId !== item.id) return json(res, 404, { error: "submission not found" });
+          if (programParts[3] === "agent-note") {
+            const note = {
+              id: randomUUID(),
+              authorId: item.ownerAccount,
+              createdAt: new Date(now()).toISOString(),
+              ...validateAdvisoryNote(await readBody(req)),
+            };
+            targetSub.advisoryNotes.push(note);
+            return json(res, 201, { note, submission: targetSub });
+          }
+          if (programParts[3] === "triage") {
+            const decision = validateTriageDecision(await readBody(req));
+            targetSub.triage = { ...decision, decidedBy: item.ownerAccount, decidedAt: new Date(now()).toISOString() };
+            return json(res, 200, { triage: targetSub.triage, submission: targetSub });
+          }
+          if (programParts[3] === "settle") {
+            return await handleSettleSubmission(req, res, targetSub, item.id);
+          }
+          const retestKey = req.headers["idempotency-key"];
+          if (typeof retestKey !== "string" || !/^[a-zA-Z0-9_-]{8,64}$/.test(retestKey)) {
+            throw fail(400, "valid Idempotency-Key required");
+          }
+          const body = await readBody(req);
+          if (!body || typeof body !== "object" || Array.isArray(body) || typeof body.patchCommitSha !== "string") {
+            throw fail(400, "patchCommitSha is required");
+          }
+          const allowedRetest = new Set(["patchCommitSha", "testContract"]);
+          if (Object.keys(body).some(k => !allowedRetest.has(k))) throw fail(400, "unexpected patch retest fields");
+          const fallbackContract = targetSub.testContract
+            ?? targetSub.jobIds.map(id => jobs.get(id)).find(j => j?.body?.testContract)?.body?.testContract
+            ?? "ExploitTest";
+          const validRetest = validateArbitraryInput({
+            sourceUrl: item.sourceUrl,
+            sourceRevision: body.patchCommitSha,
+            pocFileName: targetSub.pocFileName,
+            pocSource: targetSub.pocSource,
+            testContract: body.testContract ?? fallbackContract,
+          });
+          const scopedRetestKey = `${item.id}:${item.ownerAccount}:patch-retest:${targetSub.id}:${retestKey}`;
+          const retestFingerprint = sha(JSON.stringify([item.id, item.ownerAccount, "patch-retest", targetSub.id, validRetest.sourceRevision, validRetest.testContract]));
+          const priorRetest = idempotency.get(scopedRetestKey);
+          if (priorRetest) {
+            return priorRetest.fingerprint === retestFingerprint
+              ? json(res, 202, { id: priorRetest.id, state: jobs.get(priorRetest.id).state, sourceRevision: validRetest.sourceRevision, isPatchRetest: true })
+              : json(res, 409, { error: "idempotency key reused for a different request" });
+          }
+          const usedRuns = dynamicProgramRuns.get(item.id) ?? 0;
+          if (usedRuns >= item.runLimit) throw fail(429, "program run limit reached");
+          if (jobs.size >= maxJobs) throw fail(503, "job capacity reached; restart local server after reviewing results");
+          const retestJob = {
+            id: randomUUID(),
+            programId: item.id,
+            authorId: item.ownerAccount,
+            submissionId: targetSub.id,
+            kind: "arbitrary-verify",
+            body: {
+              sourceUrl: validRetest.sourceUrl,
+              sourceRevision: validRetest.sourceRevision,
+              pocFileName: validRetest.pocFileName,
+              pocSource: validRetest.pocSource,
+              testContract: validRetest.testContract,
+              artifactFormat: "arbitrary-poc-v1",
+            },
+            state: "queued",
+            result: null,
+            isPatchRetest: true,
+            createdAt: new Date(now()).toISOString(),
+          };
+          jobs.set(retestJob.id, retestJob);
+          targetSub.patchRetestJobIds.push(retestJob.id);
+          dynamicProgramRuns.set(item.id, usedRuns + 1);
+          idempotency.set(scopedRetestKey, { fingerprint: retestFingerprint, id: retestJob.id });
+          queue.push(retestJob);
+          pump();
+          return json(res, 202, { id: retestJob.id, state: retestJob.state, sourceRevision: validRetest.sourceRevision, isPatchRetest: true });
+        }
         return json(res, 404, { error: "not found" });
       } catch (error) { return json(res, error.status ?? 500, { error: error.status ? error.message : "internal error" }); }
     }
@@ -515,8 +741,23 @@ export function createApiServer({ token, teamToken, researcherToken, invitedRese
       } catch (error) {
         return json(res, error.status ?? 403, { error: error.message });
       }
-      if (!actor && walletAuth.readSessionFromCookie(req.headers.cookie)) {
-        return json(res, 403, { error: "account is not authorized for this program" });
+      if (actor && path === "/v1/inbox") {
+        actor = { ...actor, canManageDemo: actor.role === "team" };
+      } else if (!actor) {
+        const cookieSession = walletAuth.readSessionFromCookie(req.headers.cookie);
+        if (cookieSession) {
+          if (path === "/v1/inbox") {
+            actor = {
+              id: cookieSession.session.account,
+              account: cookieSession.session.account,
+              role: teamAccounts.includes(cookieSession.session.account) ? "team" : "researcher",
+              canManageDemo: false,
+              authMethod: "concordium-wallet",
+            };
+          } else {
+            return json(res, 403, { error: "account is not authorized for this program" });
+          }
+        }
       }
     }
     if (isProgram ? !actor : !equalToken(req.headers.authorization, token)) return json(res, 401, { error: "unauthorized" });
@@ -531,7 +772,8 @@ export function createApiServer({ token, teamToken, researcherToken, invitedRese
     try {
       if (path === "/v1/inbox") {
         if (req.method !== "GET") return json(res, 404, { error: "not found" });
-        return json(res, 200, buildInboxPayload({ submissions, jobs, actor }));
+        const programsById = new Map(programStore.list().map(item => [item.id, item]));
+        return json(res, 200, buildInboxPayload({ submissions, jobs, actor, programsById }));
       }
       if (isProgram) {
         const segments = path.split("/").slice(3);
@@ -583,20 +825,7 @@ export function createApiServer({ token, teamToken, researcherToken, invitedRese
           if (actor.role !== "team" || actor.badge) return json(res, 403, { error: "human team role required" });
           const job = jobs.get(segments[2]);
           if (!job || job.programId !== DEMO_PROGRAM.id) return json(res, 404, { error: "job not found" });
-          if (job.state !== "finished" || !job.result?.receipt) return json(res, 409, { error: "finished verification receipt required before anchoring" });
-          if (job.anchor?.anchored) return json(res, 409, { error: "job receipt already anchored" });
-          const reqKey = req.headers["idempotency-key"];
-          if (typeof reqKey !== "string" || !/^[a-zA-Z0-9_-]{8,64}$/.test(reqKey)) throw fail(400, "valid Idempotency-Key required");
-          const digest = job.result.receipt.receiptHash ?? receiptHash(job.result.receipt);
-          const anchorRes = await anchorService.anchorReceipt({
-            programId: DEMO_PROGRAM.id,
-            sessionId: `job-${job.id}`,
-            receiptSha256: digest,
-            agentBadge: job.authorId?.startsWith("agent:") ? job.authorId.slice(6) : undefined,
-          });
-          if (!anchorRes.anchored) return json(res, 503, anchorRes);
-          job.anchor = anchorRes;
-          return json(res, 201, { anchor: anchorRes, jobId: job.id });
+          return await handleAnchorJob(req, res, job, DEMO_PROGRAM.id);
         }
         const isAdvisoryNote = segments.length === 4 && segments[1] === "submissions" && segments[3] === "agent-note";
         const isTriage = segments.length === 4 && segments[1] === "submissions" && segments[3] === "triage";
@@ -624,58 +853,7 @@ export function createApiServer({ token, teamToken, researcherToken, invitedRese
           }
           if (isSettle) {
             if (actor.badge) return json(res, 403, { error: "human team approval required for settlement" });
-            const settleKey = req.headers["idempotency-key"];
-            if (typeof settleKey !== "string" || !/^[a-zA-Z0-9_-]{8,64}$/.test(settleKey)) throw fail(400, "valid Idempotency-Key required");
-            const settleBody = await readBody(req);
-            if (!settleBody || typeof settleBody !== "object" || Array.isArray(settleBody)) throw fail(400, "settlement payload required");
-            const settleScopeKey = `${DEMO_PROGRAM.id}:settle:${targetSub.id}:${settleKey}`;
-            const settleFingerprint = sha(JSON.stringify([DEMO_PROGRAM.id, targetSub.id, settleBody]));
-            const priorSettle = idempotency.get(settleScopeKey);
-            if (priorSettle) {
-              return priorSettle.fingerprint === settleFingerprint
-                ? json(res, 200, { settlement: targetSub.settlement, submission: targetSub })
-                : json(res, 409, { error: "idempotency key reused for a different settlement" });
-            }
-            if (targetSub.settlement?.settled) throw fail(409, "submission already settled");
-            const vulnJob = (targetSub.jobIds ?? []).map(id => jobs.get(id)).find(
-              j => j?.state === "finished" && j.result?.status === "reproduced" && j.result?.receipt,
-            );
-            const patchJob = (targetSub.patchRetestJobIds ?? []).map(id => jobs.get(id)).find(
-              j => j?.state === "finished" && j.result?.status === "not_reproduced" && j.result?.receipt,
-            );
-            if (!vulnJob || !patchJob) {
-              return json(res, 409, { error: "both finished reproduced exploit receipt and not_reproduced patch retest receipt are required before settlement" });
-            }
-            const receiptSha256 = vulnJob.result.receipt.receiptHash ?? receiptHash(vulnJob.result.receipt);
-            const patchReceiptSha256 = patchJob.result.receipt.receiptHash ?? receiptHash(patchJob.result.receipt);
-            const terms = buildPaymentTerms({
-              programId: DEMO_PROGRAM.id,
-              submissionId: targetSub.id,
-              amount: settleBody.amount,
-              recipient: settleBody.recipient,
-              receiptSha256,
-              patchReceiptSha256,
-              spendingCap: x402Cap,
-            });
-            const paymentHeader = req.headers["x-payment"];
-            if (!paymentHeader) {
-              return json(
-                res,
-                402,
-                { error: "payment required", x402: terms },
-                { "x-payment-required": Buffer.from(JSON.stringify(terms)).toString("base64") },
-              );
-            }
-            const settlement = await verifyX402Payment({
-              headerValue: paymentHeader,
-              terms,
-              usedTxHashes,
-              verifyOnChain: verifyPaymentOnChain,
-              now,
-            });
-            targetSub.settlement = settlement;
-            idempotency.set(settleScopeKey, { fingerprint: settleFingerprint, id: settlement.txHash });
-            return json(res, 200, { settlement, submission: targetSub });
+            return await handleSettleSubmission(req, res, targetSub, DEMO_PROGRAM.id);
           }
           if (!fixtureRevisionMatches()) return json(res, 409, { error: "reviewed fixture revision changed" });
           const retestKey = req.headers["idempotency-key"];
