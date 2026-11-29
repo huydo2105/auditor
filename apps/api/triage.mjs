@@ -39,12 +39,23 @@ export function validateTriageDecision(body) {
   return { decision: body.decision, rationale: body.rationale.trim() };
 }
 
-export function buildInboxPayload({ submissions, jobs, actor }) {
+export function buildInboxPayload({ submissions, jobs, actor, programsById = new Map() }) {
+  const canManageSubmission = sub => {
+    if (sub.programId === "demo-vault") {
+      return Boolean(actor.canManageDemo ?? actor.role === "team");
+    }
+    const prog = programsById.get(sub.programId);
+    return Boolean(prog && actor.account && prog.ownerAccount === actor.account);
+  };
+  const isAuthor = sub => sub.authorId === actor.id || (Boolean(actor.account) && sub.authorId === actor.account);
   const visibleSubmissions = [...submissions.values()].filter(
-    item => actor.role === "team" || item.authorId === actor.id,
+    item => canManageSubmission(item) || isAuthor(item),
   );
   const items = [];
   for (const sub of visibleSubmissions) {
+    const program = programsById.get(sub.programId);
+    const programName = sub.programId === "demo-vault" ? "Demo Vault" : (program?.name ?? sub.programId);
+    const targetRef = sub.targetSha256 ?? sub.targetRevision ?? "";
     const subJobs = [...(sub.jobIds ?? []), ...(sub.patchRetestJobIds ?? [])]
       .map(id => jobs.get(id))
       .filter(Boolean);
@@ -53,9 +64,10 @@ export function buildInboxPayload({ submissions, jobs, actor }) {
       id: `finding:${sub.id}`,
       category: "new_finding",
       programId: sub.programId,
+      programName,
       submissionId: sub.id,
-      title: sub.report?.title ?? `Claim: ${sub.claim}`,
-      summary: sub.report?.impact ?? `Submitted by ${sub.authorId} against ${sub.targetSha256.slice(0, 12)}…`,
+      title: sub.report?.title ?? `Claim: ${sub.claim ?? sub.pocFileName ?? sub.id.slice(0, 8)}`,
+      summary: sub.report?.impact ?? `Submitted by ${sub.authorId} against ${targetRef.slice(0, 12)}…`,
       actorId: sub.authorId,
       createdAt: sub.createdAt,
       status: sub.triage?.decision ?? "pending_review",
@@ -66,6 +78,7 @@ export function buildInboxPayload({ submissions, jobs, actor }) {
         id: `badge:${sub.id}`,
         category: "badge",
         programId: sub.programId,
+        programName,
         submissionId: sub.id,
         title: `Verified Concordium Agent Badge (${sub.authorId.slice(6)})`,
         summary: `CIS-8004 badge & CIS-8 key verified for submission ${sub.id.slice(0, 8)}…`,
@@ -80,6 +93,7 @@ export function buildInboxPayload({ submissions, jobs, actor }) {
         id: `note:${note.id}`,
         category: "status_change",
         programId: sub.programId,
+        programName,
         submissionId: sub.id,
         title: `Advisory agent recommendation: ${note.suggestedDecision}`,
         summary: note.summary,
@@ -94,6 +108,7 @@ export function buildInboxPayload({ submissions, jobs, actor }) {
         id: `triage:${sub.id}`,
         category: "status_change",
         programId: sub.programId,
+        programName,
         submissionId: sub.id,
         title: `Team triage decision: ${sub.triage.decision}`,
         summary: sub.triage.rationale,
@@ -108,6 +123,7 @@ export function buildInboxPayload({ submissions, jobs, actor }) {
         id: `payment:${sub.settlement.txHash}`,
         category: "payment",
         programId: sub.programId,
+        programName,
         submissionId: sub.id,
         title: `x402 Settlement: ${sub.settlement.amount} ${sub.settlement.asset}`,
         summary: `Tx ${sub.settlement.txHash.slice(0, 16)}… on ${sub.settlement.network}`,
@@ -119,13 +135,15 @@ export function buildInboxPayload({ submissions, jobs, actor }) {
 
     for (const job of subJobs) {
       if (job.isPatchRetest) {
+        const retestTarget = job.body.fixture ?? (job.body.sourceRevision ? job.body.sourceRevision.slice(0, 10) : "patch");
         items.push({
           id: `retest:${job.id}`,
           category: "status_change",
           programId: sub.programId,
+          programName,
           submissionId: sub.id,
           jobId: job.id,
-          title: `Patch retest (${job.body.fixture}): ${job.result?.status ?? job.state}`,
+          title: `Patch retest (${retestTarget}): ${job.result?.status ?? job.state}`,
           summary: job.result?.receipt?.receiptHash
             ? `Receipt ${job.result.receipt.receiptHash.slice(0, 16)}…`
             : `Job ${job.state}`,
@@ -138,12 +156,17 @@ export function buildInboxPayload({ submissions, jobs, actor }) {
   }
 
   const enrichedSubmissions = visibleSubmissions.map(sub => {
+    const program = programsById.get(sub.programId);
+    const programName = sub.programId === "demo-vault" ? "Demo Vault" : (program?.name ?? sub.programId);
     const mapJob = id => {
       const j = jobs.get(id);
       if (!j) return null;
       return {
         id: j.id,
-        fixture: j.body.fixture,
+        fixture: j.body.fixture ?? null,
+        testContract: j.body.testContract ?? null,
+        sourceRevision: j.body.sourceRevision ?? null,
+        pocFileName: j.body.pocFileName ?? null,
         state: j.state,
         isPatchRetest: Boolean(j.isPatchRetest),
         verdict: j.result?.status ?? null,
@@ -154,6 +177,8 @@ export function buildInboxPayload({ submissions, jobs, actor }) {
     };
     return {
       ...sub,
+      programName,
+      canManage: canManageSubmission(sub),
       jobs: (sub.jobIds ?? []).map(mapJob).filter(Boolean),
       patchRetestJobs: (sub.patchRetestJobIds ?? []).map(mapJob).filter(Boolean),
     };

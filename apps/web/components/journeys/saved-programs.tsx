@@ -15,6 +15,17 @@ type Program = { id: string; name: string; ownerAccount: string; sourceUrl: stri
   references?: { kind: string; name: string; url: string }[];
   invitedResearcherAccounts?: string[]; invitedAgentBadges?: string[] };
 
+type BadgeCheckResult = {
+  badge: string;
+  valid: boolean;
+  network: string;
+  status: string;
+  ownerAccount: string | null;
+  agentUri: string | null;
+  hashMatchesOnChain: boolean;
+  cis8Key: { keyType: string; namespace: string; publicKeyHex: string; bindingStatus: string | null } | null;
+};
+
 export function SavedPrograms({ id, embedded = false }: { id?: string; embedded?: boolean }) {
   const [programs, setPrograms] = useState<Program[]>([]);
   const [error, setError] = useState("");
@@ -22,6 +33,8 @@ export function SavedPrograms({ id, embedded = false }: { id?: string; embedded?
   const [session, setSession] = useState<{ account: string; csrfToken: string } | null>(null);
   const [invite, setInvite] = useState("");
   const [inviteKind, setInviteKind] = useState<"researcher-account" | "agent-badge">("researcher-account");
+  const [badgeChecks, setBadgeChecks] = useState<Record<string, BadgeCheckResult>>({});
+  const [checkingBadge, setCheckingBadge] = useState("");
   const [busy, setBusy] = useState(false);
   const [refresh, setRefresh] = useState(0);
   useEffect(() => {
@@ -50,6 +63,25 @@ export function SavedPrograms({ id, embedded = false }: { id?: string; embedded?
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Wallet sign-in failed."); }
     finally { setBusy(false); }
   }
+  async function checkBadge(badgeId: string) {
+    const trimmed = badgeId.trim();
+    if (!trimmed) return;
+    setCheckingBadge(trimmed);
+    setError("");
+    try {
+      const response = await fetch(`/v1/agents/${encodeURIComponent(trimmed)}`, {
+        credentials: "same-origin",
+        cache: "no-store",
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "Could not verify Concordium agent badge.");
+      setBadgeChecks(current => ({ ...current, [trimmed]: result as BadgeCheckResult }));
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not verify Concordium agent badge.");
+    } finally {
+      setCheckingBadge("");
+    }
+  }
   async function updateProgram(program: Program, endpoint: string, body: object) {
     if (!session) return;
     setBusy(true);
@@ -73,7 +105,8 @@ export function SavedPrograms({ id, embedded = false }: { id?: string; embedded?
     {!loading && !error && programs.length === 0 && <p>No accessible saved programs yet.</p>}
     <div className="grid gap-5">{programs.map(program => <article key={program.id} className="draft-preview">
       <h2>{program.name}</h2><p>Status: {program.status} · {program.visibility} scope · Verification: {program.verification}</p>
-      <dl><div><dt>Owner account</dt><dd className="break-all">{program.ownerAccount}</dd></div>
+      <dl><div><dt>Program ID (for MCP agents)</dt><dd className="mono-data break-all">{program.id}</dd></div>
+        <div><dt>Owner account</dt><dd className="break-all">{program.ownerAccount}</dd></div>
         <div><dt>Source</dt><dd className="break-all">{program.sourceUrl} at {program.sourceRevision}</dd></div>
         {program.contact && <div><dt>Team contact</dt><dd>{program.contact}</dd></div>}
         {program.docsUrl && <div><dt>Documentation</dt><dd><a href={program.docsUrl} target="_blank" rel="noopener noreferrer">{program.docsUrl}</a></dd></div>}
@@ -85,19 +118,70 @@ export function SavedPrograms({ id, embedded = false }: { id?: string; embedded?
         <div><dt>Proposed reward ranges</dt><dd className="reward-preview-list">{program.rewardTiers?.filter(tier => tier.max > 0 || tier.min > 0).length ? program.rewardTiers.filter(tier => tier.max > 0 || tier.min > 0).map(tier => <span key={tier.severity} className="reward-preview-item"><span className="severity-dot" style={{ backgroundColor: severityColor[tier.severity] ?? "#8B0000" }} aria-hidden="true" />{severityLabel[tier.severity] ?? tier.severity}: ${tier.min}–${tier.max}</span>) : "No reward policy"}</dd></div>
         <div><dt>Additional references</dt><dd>{program.references?.length ? program.references.map(item => <p key={`${item.kind}:${item.url}`}>{item.name} · {item.kind}: {item.url.startsWith("https://") ? <a href={item.url} target="_blank" rel="noopener noreferrer">{item.url}</a> : item.url}</p>) : "None"}</dd></div>
         <div><dt>Run limit</dt><dd>{program.runLimit}</dd></div>
-        {program.visibility === "private" && <div><dt>Invited researcher accounts</dt><dd>{program.invitedResearcherAccounts?.length ?? 0}</dd></div>}
-        {program.visibility === "private" && <div><dt>Invited agent badges</dt><dd>{program.invitedAgentBadges?.length ?? 0}</dd></div>}</dl>
+        {program.visibility === "private" && <div><dt>Invited researcher accounts ({program.invitedResearcherAccounts?.length ?? 0})</dt><dd>{program.invitedResearcherAccounts?.length ? program.invitedResearcherAccounts.join(", ") : "None"}</dd></div>}
+        {program.visibility === "private" && <div><dt>Invited Concordium agent badges ({program.invitedAgentBadges?.length ?? 0})</dt><dd>
+          {program.invitedAgentBadges?.length ? (
+            <ul className="grid gap-2 mt-1">
+              {program.invitedAgentBadges.map(badgeId => {
+                const checked = badgeChecks[badgeId];
+                return (
+                  <li key={badgeId} className="grid gap-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="mono-data">{badgeId}</span>
+                      {session?.account === program.ownerAccount && (
+                        <>
+                          <button type="button" className="report-secondary focus-ring" disabled={checkingBadge === badgeId} onClick={() => void checkBadge(badgeId)}>
+                            {checkingBadge === badgeId ? "Checking…" : "Check badge"}
+                          </button>
+                          <button type="button" className="report-secondary focus-ring" disabled={busy} onClick={() => void updateProgram(program, "invitations", { action: "revoke", kind: "agent-badge", value: badgeId })}>
+                            Revoke
+                          </button>
+                        </>
+                      )}
+                    </div>
+                    {checked && (
+                      <p className="mono-data text-sm">
+                        {checked.valid ? "Valid CIS-8004" : `Status: ${checked.status}`} · owner {checked.ownerAccount ?? "unknown"} · CIS-8 {checked.cis8Key?.bindingStatus ?? "none"}
+                        {checked.agentUri ? ` · card ${checked.agentUri}` : ""}
+                      </p>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          ) : "None"}
+        </dd></div>}</dl>
       {id && program.visibility === "private" && session?.account === program.ownerAccount && <div className="grid gap-3 mt-6">
         <label htmlFor="invite-kind">Invitation type</label>
         <select id="invite-kind" value={inviteKind} onChange={event => setInviteKind(event.target.value as typeof inviteKind)}><option value="researcher-account">Researcher Concordium account</option><option value="agent-badge">Signed agent badge</option></select>
         <label htmlFor="invite-value">{inviteKind === "agent-badge" ? "Agent badge ID" : "Researcher Concordium account"}</label>
         <input id="invite-value" value={invite} onChange={event => setInvite(event.target.value)} placeholder={inviteKind === "agent-badge" ? "Badge ID" : "Account address"} />
         <div className="flex flex-wrap gap-3">
+          {inviteKind === "agent-badge" && (
+            <button type="button" className="report-secondary focus-ring" disabled={Boolean(checkingBadge) || !invite.trim()} onClick={() => void checkBadge(invite)}>
+              {checkingBadge === invite.trim() ? "Checking…" : "Check CIS-8004 badge"}
+            </button>
+          )}
           <button type="button" className="site-action focus-ring" disabled={busy || !invite.trim()} onClick={() => updateProgram(program, "invitations", { action: "invite", kind: inviteKind, value: invite.trim() })}>Invite</button>
           <button type="button" className="site-action focus-ring" disabled={busy || !invite.trim()} onClick={() => updateProgram(program, "invitations", { action: "revoke", kind: inviteKind, value: invite.trim() })}>Revoke</button>
         </div>
+        {inviteKind === "agent-badge" && badgeChecks[invite.trim()] && (
+          <p className="mono-data text-sm">
+            Badge check ({badgeChecks[invite.trim()].badge}): {badgeChecks[invite.trim()].valid ? "Verified active CIS-8004 + CIS-8 key" : `Status ${badgeChecks[invite.trim()].status}`} · owner {badgeChecks[invite.trim()].ownerAccount ?? "unknown"}
+          </p>
+        )}
       </div>}
-      {id && session?.account === program.ownerAccount && program.status !== "closed" && <button type="button" className="site-action focus-ring" disabled={busy} onClick={() => updateProgram(program, "status", { status: program.status === "active" ? "paused" : "active" })}>{program.status === "active" ? "Pause program" : "Resume program"}</button>}
+      {id && session?.account === program.ownerAccount && program.status !== "closed" && (
+        <div className="flex flex-wrap gap-3 mt-4">
+          <button type="button" className="site-action focus-ring" disabled={busy} onClick={() => updateProgram(program, "status", { status: program.status === "active" ? "paused" : "active" })}>
+            {program.status === "active" ? "Pause program" : "Resume program"}
+          </button>
+          <button type="button" className="report-secondary focus-ring" disabled={busy} onClick={() => updateProgram(program, "visibility", { visibility: program.visibility === "private" ? "public" : "private" })}>
+            {program.visibility === "private" ? "Set program public (any CIS-8004 badge)" : "Set program invite-only (private)"}
+          </button>
+          <Link href="/inbox" className="site-action site-action-dark focus-ring">Review Findings in Inbox</Link>
+        </div>
+      )}
       {!id && <Link href={`/programs/${program.id}`} className="site-action site-action-dark focus-ring">Open program</Link>}
     </article>)}</div>
     <Link href="/teams/new" className="back-link focus-ring">Create a program</Link>

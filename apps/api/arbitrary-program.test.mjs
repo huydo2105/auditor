@@ -83,7 +83,11 @@ function registryFixture(badge, privateKey, ownerAccount) {
 }
 
 const owner = makeWalletIdentity(0x61);
-const identities = new Map([[owner.account, owner.accountInfo]]);
+const otherOwner = makeWalletIdentity(0x62);
+const identities = new Map([
+  [owner.account, owner.accountInfo],
+  [otherOwner.account, otherOwner.accountInfo],
+]);
 const registryMap = new Map([
   [INVITED_BADGE, registryFixture(INVITED_BADGE, INVITED_KEY, owner.account)],
   [OTHER_BADGE, registryFixture(OTHER_BADGE, OTHER_KEY, owner.account)],
@@ -127,7 +131,7 @@ async function loginWallet(base, identity) {
   return { cookie: res.headers.get("set-cookie").split(";")[0], csrf: (await res.json()).csrfToken };
 }
 
-async function startArbitraryTestServer(executeArbitraryOverride) {
+async function startArbitraryTestServer(executeArbitraryOverride, extraOptions = {}) {
   const defaultExec = async ({ programId, submissionId, sourceUrl, sourceRevision, pocFileName, pocSource, testContract }) => ({
     status: "reproduced",
     reason: "exploit oracle verified",
@@ -157,7 +161,7 @@ async function startArbitraryTestServer(executeArbitraryOverride) {
     researcherToken: RESEARCHER_TOKEN,
     agentDomain: DOMAIN,
     invitedAgentBadges: [INVITED_BADGE, OTHER_BADGE],
-    teamAccounts: [owner.account],
+    teamAccounts: [owner.account, otherOwner.account],
     lookupAccountInfo: async acc => identities.get(acc) ?? null,
     lookupAgent: async badge => {
       const entry = registryMap.get(badge);
@@ -165,6 +169,7 @@ async function startArbitraryTestServer(executeArbitraryOverride) {
       return entry;
     },
     executeArbitrary: executeArbitraryOverride ?? defaultExec,
+    ...extraOptions,
   });
   await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
   return {
@@ -319,16 +324,22 @@ test("dynamic team program rejects uninvited agents, commit mismatch, path trave
       report: VALID_REPORT,
     })).status, 404);
 
-    // Public program is readable by visitor, but anonymous/uninvited cannot submit
+    // Public program is readable by visitor; unsigned visitors cannot submit, while any valid CIS-8004 badged agent can submit
     const pubView = await fetch(`${apiOrigin}/v1/programs/${publicProg.id}`);
     assert.equal(pubView.status, 200);
+    const anonPost = await fetch(`${apiOrigin}/v1/programs/${publicProg.id}/submissions`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "idempotency-key": "anon-post-test-1" },
+      body: JSON.stringify({ targetRevision: TARGET_COMMIT, pocFileName: "ReentrancyVaultTest.t.sol", pocSource: VALID_POC, report: VALID_REPORT }),
+    });
+    assert.equal(anonPost.status, 404);
     assert.equal((await uninvitedClient.submitFinding({
       programId: publicProg.id,
       targetRevision: TARGET_COMMIT,
       pocFileName: "ReentrancyVaultTest.t.sol",
       pocSource: VALID_POC,
       report: VALID_REPORT,
-    })).status, 404);
+    })).status, 201);
 
     const agentClient = createAgentGatewayClient({ apiOrigin, badge: INVITED_BADGE, domain: DOMAIN, privateKey: INVITED_KEY });
     // Wrong commit SHA
@@ -360,6 +371,175 @@ test("dynamic team program rejects uninvited agents, commit mismatch, path trave
       report: VALID_REPORT,
     });
     assert.equal(badCheat.status, 400);
+  } finally {
+    await close();
+  }
+});
+
+test("unified team workflow: badge check, visibility toggle, /v1/inbox isolation, advisory note, triage, patch retest, anchor, and x402 settlement", async () => {
+  const PATCHED_COMMIT = "f".repeat(40);
+  const TX_HASH = "a".repeat(64);
+  const ANCHOR_TX = "c".repeat(64);
+  const { apiOrigin, close } = await startArbitraryTestServer(
+    async ({ programId, submissionId, sourceUrl, sourceRevision, pocFileName, pocSource, testContract }) => {
+      const isPatched = sourceRevision === PATCHED_COMMIT;
+      return {
+        status: isPatched ? "not_reproduced" : "reproduced",
+        reason: isPatched ? "poc test failed or reverted" : "exploit oracle verified",
+        exitCode: isPatched ? 1 : 0,
+        output: isPatched ? "[FAIL] testExploitReentrancy()" : `[PASS] testExploitReentrancy()\nLogs:\n  ${EXPLOIT_ORACLE_MARKER}\n`,
+        errorOutput: "",
+        imageId: `sha256:${"d".repeat(64)}`,
+        receipt: {
+          version: 1,
+          kind: "arbitrary-poc-v1",
+          programId,
+          submissionId,
+          sourceUrl,
+          repoCommitSha: sourceRevision,
+          testContract,
+          pocFileName,
+          pocSha256: createHash("sha256").update(pocSource).digest("hex"),
+          status: isPatched ? "not_reproduced" : "reproduced",
+          receiptHash: (isPatched ? "1" : "2").repeat(64),
+        },
+      };
+    },
+    {
+      anchorService: {
+        anchorReceipt: async ({ receiptSha256 }) => ({
+          anchored: true,
+          txHash: ANCHOR_TX,
+          network: "ccd:4221332d34e1694168c2a0c0b3fd0f27",
+          receiptSha256,
+          anchoredAt: "2026-11-29T00:00:00.000Z",
+          explorerUrl: `https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dhash=${ANCHOR_TX}`,
+        }),
+      },
+      verifyPaymentOnChain: async txHash => ({ verified: txHash === TX_HASH }),
+    },
+  );
+
+  try {
+    const teamCreds = await loginWallet(apiOrigin, owner);
+    const otherTeamCreds = await loginWallet(apiOrigin, otherOwner);
+    const program = await createTeamArbitraryProgram(apiOrigin, teamCreds, { runLimit: 4 });
+
+    // Owner checks invited Concordium agent badge via /v1/agents/:badge
+    const checkRes = await fetch(`${apiOrigin}/v1/agents/${INVITED_BADGE}`, { headers: { cookie: teamCreds.cookie } });
+    assert.equal(checkRes.status, 200);
+    const badgeInfo = await checkRes.json();
+    assert.equal(badgeInfo.valid, true);
+    assert.equal(badgeInfo.cis8Key.bindingStatus, "Active");
+
+    // Team toggles visibility to public then back to invite-only private and re-invites INVITED_BADGE
+    const pubToggle = await fetch(`${apiOrigin}/v1/programs/${program.id}/visibility`, {
+      method: "POST",
+      headers: { origin: ORIGIN, cookie: teamCreds.cookie, "x-auditor-csrf": teamCreds.csrf, "content-type": "application/json" },
+      body: JSON.stringify({ visibility: "public" }),
+    });
+    assert.equal((await pubToggle.json()).program.visibility, "public");
+    const privToggle = await fetch(`${apiOrigin}/v1/programs/${program.id}/visibility`, {
+      method: "POST",
+      headers: { origin: ORIGIN, cookie: teamCreds.cookie, "x-auditor-csrf": teamCreds.csrf, "content-type": "application/json" },
+      body: JSON.stringify({ visibility: "private" }),
+    });
+    assert.equal((await privToggle.json()).program.visibility, "private");
+    const reinvite = await fetch(`${apiOrigin}/v1/programs/${program.id}/invitations`, {
+      method: "POST",
+      headers: { origin: ORIGIN, cookie: teamCreds.cookie, "x-auditor-csrf": teamCreds.csrf, "content-type": "application/json" },
+      body: JSON.stringify({ action: "invite", kind: "agent-badge", value: INVITED_BADGE }),
+    });
+    assert.equal(reinvite.status, 200);
+
+    // Agent submits finding + runs exploit verification
+    const client = createAgentGatewayClient({ apiOrigin, badge: INVITED_BADGE, domain: DOMAIN, privateKey: INVITED_KEY });
+    const sub = (await client.submitFinding({
+      programId: program.id,
+      targetRevision: TARGET_COMMIT,
+      pocFileName: "ReentrancyVaultTest.t.sol",
+      pocSource: VALID_POC,
+      report: VALID_REPORT,
+    })).data;
+    const vulnJob = (await client.verifyPoc({ programId: program.id, submissionId: sub.id, testContract: "ReentrancyVaultTest" })).data;
+    await new Promise(resolve => setTimeout(resolve, 25));
+
+    // Team owner sees custom program submission in /v1/inbox; unrelated second team owner does NOT
+    const ownerInbox = await (await fetch(`${apiOrigin}/v1/inbox`, { headers: { cookie: teamCreds.cookie } })).json();
+    assert.equal(ownerInbox.submissions.length, 1);
+    assert.equal(ownerInbox.submissions[0].programName, "VeriPoC Vulnerable Contracts");
+    assert.equal(ownerInbox.submissions[0].canManage, true);
+
+    const otherInbox = await (await fetch(`${apiOrigin}/v1/inbox`, { headers: { cookie: otherTeamCreds.cookie } })).json();
+    assert.equal(otherInbox.submissions.length, 0);
+
+    // Anchor receipt on Concordium Testnet
+    const anchorRes = await fetch(`${apiOrigin}/v1/programs/${program.id}/jobs/${vulnJob.id}/anchor`, {
+      method: "POST",
+      headers: { origin: ORIGIN, cookie: teamCreds.cookie, "x-auditor-csrf": teamCreds.csrf, "content-type": "application/json", "idempotency-key": "anchor-custom-1" },
+      body: JSON.stringify({}),
+    });
+    assert.equal(anchorRes.status, 201);
+    assert.equal((await anchorRes.json()).anchor.txHash, ANCHOR_TX);
+
+    // Advisory note & manual human triage
+    const noteRes = await fetch(`${apiOrigin}/v1/programs/${program.id}/submissions/${sub.id}/agent-note`, {
+      method: "POST",
+      headers: { origin: ORIGIN, cookie: teamCreds.cookie, "x-auditor-csrf": teamCreds.csrf, "content-type": "application/json" },
+      body: JSON.stringify({ summary: "Verified reentrancy drain receipt.", suggestedDecision: "accept", confidence: "high" }),
+    });
+    assert.equal(noteRes.status, 201);
+
+    const triageRes = await fetch(`${apiOrigin}/v1/programs/${program.id}/submissions/${sub.id}/triage`, {
+      method: "POST",
+      headers: { origin: ORIGIN, cookie: teamCreds.cookie, "x-auditor-csrf": teamCreds.csrf, "content-type": "application/json" },
+      body: JSON.stringify({ decision: "accept", rationale: "Confirmed against pinned commit." }),
+    });
+    assert.equal(triageRes.status, 200);
+
+    // Patch retest on patched commit SHA
+    const retestRes = await fetch(`${apiOrigin}/v1/programs/${program.id}/submissions/${sub.id}/patch-retest`, {
+      method: "POST",
+      headers: { origin: ORIGIN, cookie: teamCreds.cookie, "x-auditor-csrf": teamCreds.csrf, "content-type": "application/json", "idempotency-key": "retest-custom-1" },
+      body: JSON.stringify({ patchCommitSha: PATCHED_COMMIT }),
+    });
+    assert.equal(retestRes.status, 202);
+    await new Promise(resolve => setTimeout(resolve, 25));
+
+    // x402 challenge (402) then Testnet tx settlement (200) + replay guard (409)
+    const challengeRes = await fetch(`${apiOrigin}/v1/programs/${program.id}/submissions/${sub.id}/settle`, {
+      method: "POST",
+      headers: { origin: ORIGIN, cookie: teamCreds.cookie, "x-auditor-csrf": teamCreds.csrf, "content-type": "application/json", "idempotency-key": "settle-chal-1" },
+      body: JSON.stringify({ amount: 25 }),
+    });
+    assert.equal(challengeRes.status, 402);
+    const { x402 } = await challengeRes.json();
+
+    const paymentHeader = Buffer.from(JSON.stringify({
+      txHash: TX_HASH,
+      recipient: x402.recipient,
+      payer: owner.account,
+      memo: x402.memo,
+      amount: x402.amount,
+      asset: x402.asset,
+      network: x402.network,
+    })).toString("base64");
+
+    const settleRes = await fetch(`${apiOrigin}/v1/programs/${program.id}/submissions/${sub.id}/settle`, {
+      method: "POST",
+      headers: { origin: ORIGIN, cookie: teamCreds.cookie, "x-auditor-csrf": teamCreds.csrf, "content-type": "application/json", "idempotency-key": "settle-pay-1", "x-payment": paymentHeader },
+      body: JSON.stringify({ amount: 25 }),
+    });
+    assert.equal(settleRes.status, 200);
+    assert.equal((await settleRes.json()).settlement.txHash, TX_HASH);
+
+    // Settled again with new idempotency key returns 409
+    const dupRes = await fetch(`${apiOrigin}/v1/programs/${program.id}/submissions/${sub.id}/settle`, {
+      method: "POST",
+      headers: { origin: ORIGIN, cookie: teamCreds.cookie, "x-auditor-csrf": teamCreds.csrf, "content-type": "application/json", "idempotency-key": "settle-pay-2", "x-payment": paymentHeader },
+      body: JSON.stringify({ amount: 25 }),
+    });
+    assert.equal(dupRes.status, 409);
   } finally {
     await close();
   }

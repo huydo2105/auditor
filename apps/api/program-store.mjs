@@ -140,5 +140,17 @@ export function createProgramStore({ filePath = null, now = Date.now } = {}) {
       persist(programs.map((entry, i) => i === index ? item : entry));
       return structuredClone(item);
     },
+    changeVisibility: (id, visibility) => {
+      const index = programs.findIndex(item => item.id === id);
+      if (index < 0) return null;
+      if (!["private", "public"].includes(visibility) || programs[index].status === "closed") {
+        throw bad("invalid visibility transition");
+      }
+      const item = visibility === "public"
+        ? { ...programs[index], visibility: "public", invitedResearcherAccounts: [], invitedAgentBadges: [] }
+        : { ...programs[index], visibility: "private" };
+      persist(programs.map((entry, i) => i === index ? item : entry));
+      return structuredClone(item);
+    },
   };
 }

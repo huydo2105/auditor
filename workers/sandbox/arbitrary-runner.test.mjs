@@ -57,7 +57,7 @@ test("validateArbitraryInput rejects unsafe URLs, commits, path traversal filena
       testContract: "ExploitTest",
       pocSource: VALID_POC,
     }),
-    /GitHub/,
+    /github\.com/,
   );
 
   assert.throws(

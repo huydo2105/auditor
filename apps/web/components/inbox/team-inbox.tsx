@@ -9,7 +9,10 @@ type TriageDecision = "accept" | "reject" | "needs_info";
 
 type InboxJob = {
   id: string;
-  fixture: "vulnerable" | "patched";
+  fixture: "vulnerable" | "patched" | null;
+  testContract?: string | null;
+  sourceRevision?: string | null;
+  pocFileName?: string | null;
   state: "queued" | "running" | "finished";
   isPatchRetest?: boolean;
   verdict: string | null;
@@ -44,9 +47,15 @@ type AdvisoryNote = {
 type InboxSubmission = {
   id: string;
   programId: string;
+  programName?: string;
+  canManage?: boolean;
   authorId: string;
-  claim: string;
-  targetSha256: string;
+  claim?: string;
+  targetSha256?: string;
+  targetRevision?: string;
+  pocFileName?: string;
+  pocSource?: string;
+  testContract?: string;
   createdAt?: string;
   report?: {
     title: string;
@@ -76,6 +85,7 @@ type InboxItem = {
   id: string;
   category: Exclude<FilterCategory, "all">;
   programId: string;
+  programName?: string;
   submissionId: string;
   jobId?: string;
   title: string;
@@ -107,6 +117,8 @@ export function TeamInbox() {
   const [token, setToken] = useState("");
   const [tokenDraft, setTokenDraft] = useState("");
   const [useCookie, setUseCookie] = useState(true);
+  const [csrfToken, setCsrfToken] = useState("");
+  const [walletAccount, setWalletAccount] = useState("");
   const [data, setData] = useState<InboxResponse | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
@@ -118,24 +130,32 @@ export function TeamInbox() {
   const [noteDecision, setNoteDecision] = useState<TriageDecision>("accept");
   const [notePatch, setNotePatch] = useState("");
   const [triageRationale, setTriageRationale] = useState("");
+  const [patchCommitSha, setPatchCommitSha] = useState("");
   const [settleAmount, setSettleAmount] = useState("25");
+  const [settleRecipient, setSettleRecipient] = useState("");
+  const [settleTxHash, setSettleTxHash] = useState("");
   const [settleTerms, setSettleTerms] = useState<{ amount: string; asset: string; network: string; recipient: string; memo: string } | null>(null);
   const [busyAction, setBusyAction] = useState("");
   const [actionMessage, setActionMessage] = useState("");
 
-  const authHeaders = useCallback((): Record<string, string> => {
-    return token ? { authorization: `Bearer ${token}` } : {};
-  }, [token]);
+  const authHeaders = useCallback((withCsrf = false): Record<string, string> => {
+    if (token) return { authorization: `Bearer ${token}` };
+    return withCsrf && csrfToken ? { "x-auditor-csrf": csrfToken } : {};
+  }, [token, csrfToken]);
 
   const loadInbox = useCallback(async (withSpinner = true) => {
     if (withSpinner) setLoading(true);
     setError("");
     try {
-      const res = await fetch("/v1/inbox", {
-        credentials: "same-origin",
-        cache: "no-store",
-        headers: authHeaders(),
-      });
+      const [res, meRes] = await Promise.all([
+        fetch("/v1/inbox", { credentials: "same-origin", cache: "no-store", headers: authHeaders() }),
+        token ? Promise.resolve(null) : fetch("/v1/auth/me", { credentials: "same-origin", cache: "no-store" }),
+      ]);
+      if (meRes?.ok) {
+        const me = await meRes.json().catch(() => ({}));
+        if (me?.csrfToken) setCsrfToken(String(me.csrfToken));
+        if (me?.account) setWalletAccount(String(me.account));
+      }
       const json = await res.json().catch(() => ({}));
       if (!res.ok) {
         if (res.status === 401) {
@@ -147,7 +167,8 @@ export function TeamInbox() {
         return;
       }
       setData(json as InboxResponse);
-      setSelectedSubId(prev => prev ?? json.submissions?.[0]?.id ?? null);
+      const requested = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("submission") : null;
+      setSelectedSubId(prev => prev ?? (requested && json.submissions?.some((s: InboxSubmission) => s.id === requested) ? requested : json.submissions?.[0]?.id) ?? null);
     } catch {
       setError("Verification API is unavailable.");
     } finally {
@@ -158,10 +179,20 @@ export function TeamInbox() {
   useEffect(() => {
     if (!useCookie && !token) return;
     let active = true;
-    fetch("/v1/inbox", { credentials: "same-origin", cache: "no-store", headers: authHeaders() })
-      .then(async res => ({ ok: res.ok, status: res.status, json: await res.json().catch(() => ({})) }))
-      .then(({ ok, status, json }) => {
+    Promise.all([
+      fetch("/v1/inbox", { credentials: "same-origin", cache: "no-store", headers: token ? { authorization: `Bearer ${token}` } : {} }),
+      token ? Promise.resolve(null) : fetch("/v1/auth/me", { credentials: "same-origin", cache: "no-store" }),
+    ])
+      .then(async ([res, meRes]) => ({
+        ok: res.ok,
+        status: res.status,
+        json: await res.json().catch(() => ({})),
+        me: meRes?.ok ? await meRes.json().catch(() => ({})) : null,
+      }))
+      .then(({ ok, status, json, me }) => {
         if (!active) return;
+        if (me?.csrfToken) setCsrfToken(String(me.csrfToken));
+        if (me?.account) setWalletAccount(String(me.account));
         if (!ok) {
           if (status === 401) {
             setData(null);
@@ -172,12 +203,13 @@ export function TeamInbox() {
           return;
         }
         setData(json as InboxResponse);
-        setSelectedSubId(prev => prev ?? json.submissions?.[0]?.id ?? null);
+        const requested = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("submission") : null;
+        setSelectedSubId(prev => prev ?? (requested && json.submissions?.some((s: InboxSubmission) => s.id === requested) ? requested : json.submissions?.[0]?.id) ?? null);
       })
       .catch(() => { if (active) setError("Verification API is unavailable."); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [authHeaders, useCookie, token]);
+  }, [useCookie, token]);
 
   function submitToken(event: FormEvent) {
     event.preventDefault();
@@ -213,17 +245,20 @@ export function TeamInbox() {
     return () => clearTimeout(timer);
   }, [hasActiveJobs, loadInbox]);
 
+  const canManageActive = activeSubmission ? (activeSubmission.canManage ?? data?.actor.role === "team") : false;
+
   async function postTeamAction(subId: string, endpoint: string, body?: object, extraHeaders: Record<string, string> = {}) {
+    if (!activeSubmission) return;
     setBusyAction(endpoint);
     setActionMessage("");
     setError("");
     try {
       const headers: Record<string, string> = {
-        ...authHeaders(),
+        ...authHeaders(true),
         "content-type": "application/json",
         ...extraHeaders,
       };
-      const res = await fetch(`/v1/programs/demo-vault/submissions/${subId}/${endpoint}`, {
+      const res = await fetch(`/v1/programs/${activeSubmission.programId}/submissions/${subId}/${endpoint}`, {
         method: "POST",
         credentials: "same-origin",
         headers,
@@ -264,18 +299,28 @@ export function TeamInbox() {
 
   async function triggerPatchRetest() {
     if (!activeSubmission) return;
-    await postTeamAction(activeSubmission.id, "patch-retest", {}, { "idempotency-key": nextKey("retest") });
+    if (activeSubmission.programId === "demo-vault") {
+      await postTeamAction(activeSubmission.id, "patch-retest", {}, { "idempotency-key": nextKey("retest") });
+      return;
+    }
+    const sha = patchCommitSha.trim();
+    if (!/^[a-fA-F0-9]{40}$/.test(sha)) {
+      setError("Enter the 40-character hexadecimal Git commit SHA of the patched branch.");
+      return;
+    }
+    await postTeamAction(activeSubmission.id, "patch-retest", { patchCommitSha: sha }, { "idempotency-key": nextKey("retest") });
   }
 
   async function anchorJob(jobId: string) {
+    if (!activeSubmission) return;
     setBusyAction(`anchor-${jobId}`);
     setActionMessage("");
     setError("");
     try {
-      const res = await fetch(`/v1/programs/demo-vault/jobs/${jobId}/anchor`, {
+      const res = await fetch(`/v1/programs/${activeSubmission.programId}/jobs/${jobId}/anchor`, {
         method: "POST",
         credentials: "same-origin",
-        headers: { ...authHeaders(), "content-type": "application/json", "idempotency-key": nextKey("anchor") },
+        headers: { ...authHeaders(true), "content-type": "application/json", "idempotency-key": nextKey("anchor") },
         body: JSON.stringify({}),
       });
       const json = await res.json().catch(() => ({}));
@@ -292,29 +337,56 @@ export function TeamInbox() {
     }
   }
 
-  async function requestX402Settle() {
+  async function requestX402Settle(withPayment = false) {
     if (!activeSubmission) return;
     setBusyAction("settle");
     setActionMessage("");
     setError("");
-    setSettleTerms(null);
+    if (!withPayment) {
+      setSettleTerms(null);
+      setSettleTxHash("");
+    }
     try {
-      const res = await fetch(`/v1/programs/demo-vault/submissions/${activeSubmission.id}/settle`, {
+      const extraHeaders: Record<string, string> = {};
+      if (withPayment && settleTerms) {
+        const cleanTx = settleTxHash.trim().toLowerCase();
+        if (!/^[a-f0-9]{64}$/.test(cleanTx)) {
+          setError("Enter a valid 64-character hex Concordium Testnet transaction hash.");
+          setBusyAction("");
+          return;
+        }
+        const paymentPayload = {
+          txHash: cleanTx,
+          recipient: settleTerms.recipient,
+          payer: walletAccount || "team",
+          memo: settleTerms.memo,
+          amount: settleTerms.amount,
+          asset: settleTerms.asset,
+          network: settleTerms.network,
+        };
+        extraHeaders["x-payment"] = btoa(JSON.stringify(paymentPayload));
+      }
+      const res = await fetch(`/v1/programs/${activeSubmission.programId}/submissions/${activeSubmission.id}/settle`, {
         method: "POST",
         credentials: "same-origin",
-        headers: { ...authHeaders(), "content-type": "application/json", "idempotency-key": nextKey("settle") },
-        body: JSON.stringify({ amount: Number(settleAmount) }),
+        headers: { ...authHeaders(true), "content-type": "application/json", "idempotency-key": nextKey("settle"), ...extraHeaders },
+        body: JSON.stringify({
+          amount: Number(settleAmount),
+          ...(settleRecipient.trim() ? { recipient: settleRecipient.trim() } : {}),
+        }),
       });
       const json = await res.json().catch(() => ({}));
       if (res.status === 402 && json.x402) {
         setSettleTerms(json.x402);
-        setActionMessage(`HTTP 402 Payment Required: pay ${json.x402.amount} ${json.x402.asset} and retry with X-PAYMENT.`);
+        setActionMessage(`HTTP 402 Payment Required: pay ${json.x402.amount} ${json.x402.asset} and submit your Testnet txHash below.`);
         return;
       }
       if (!res.ok) {
-        setError(json.error || "Unable to request x402 settlement.");
+        setError(json.reason || json.error || "Unable to complete x402 settlement.");
         return;
       }
+      setSettleTerms(null);
+      setSettleTxHash("");
       setActionMessage(`x402 reward settled (${json.settlement?.txHash?.slice(0, 12)}…).`);
       await loadInbox();
     } catch {
@@ -439,8 +511,8 @@ export function TeamInbox() {
               <article className="inbox-timeline-card" aria-label="Submission verification timeline">
                 <div className="inbox-timeline-head">
                   <div>
-                    <span className="eyebrow">{activeSubmission.programId}</span>
-                    <h2>{activeSubmission.report?.title ?? `Submission: ${activeSubmission.claim}`}</h2>
+                    <span className="eyebrow">{activeSubmission.programName ?? activeSubmission.programId}</span>
+                    <h2>{activeSubmission.report?.title ?? `Submission: ${activeSubmission.claim ?? activeSubmission.pocFileName ?? activeSubmission.id.slice(0, 8)}`}</h2>
                   </div>
                   <span className="status-chip">
                     {activeSubmission.triage ? `Decision: ${activeSubmission.triage.decision}` : "Pending team review"}
@@ -462,7 +534,10 @@ export function TeamInbox() {
                     <Award size={16} aria-hidden="true" />
                     <div>
                       <strong>1. Researcher / Agent Identity</strong>
-                      <p className="mono-data">{activeSubmission.authorId} · target {activeSubmission.targetSha256.slice(0, 16)}…</p>
+                      <p className="mono-data">
+                        {activeSubmission.authorId} · target {(activeSubmission.targetRevision ?? activeSubmission.targetSha256 ?? "").slice(0, 16)}…
+                        {activeSubmission.pocFileName ? ` · PoC ${activeSubmission.pocFileName}` : ""}
+                      </p>
                     </div>
                   </li>
 
@@ -475,7 +550,7 @@ export function TeamInbox() {
                       ) : activeSubmission.jobs.map(job => (
                         <div key={job.id} className="mt-1">
                           <p className="mono-data">
-                            Job {job.id.slice(0, 8)}… ({job.fixture}) → {job.verdict ?? job.state}
+                            Job {job.id.slice(0, 8)}… ({job.fixture ?? job.testContract ?? "verify"}) → {job.verdict ?? job.state}
                             {job.receiptHash ? ` · receipt ${job.receiptHash.slice(0, 16)}…` : ""}
                           </p>
                           {job.anchor?.txHash ? (
@@ -485,7 +560,7 @@ export function TeamInbox() {
                                 {job.anchor.txHash.slice(0, 16)}…
                               </a>
                             </p>
-                          ) : data.actor.role === "team" && job.state === "finished" && job.result?.receipt ? (
+                          ) : canManageActive && job.state === "finished" && job.result?.receipt ? (
                             <button
                               type="button"
                               className="report-secondary focus-ring mt-2"
@@ -514,7 +589,7 @@ export function TeamInbox() {
                         </div>
                       ))}
 
-                      {data.actor.role === "team" && (
+                      {canManageActive && (
                         <form className="inbox-subform" onSubmit={submitAdvisoryNote}>
                           <label htmlFor="advisory-summary">Team agent advisory summary</label>
                           <textarea
@@ -557,12 +632,12 @@ export function TeamInbox() {
 
                       {activeSubmission.patchRetestJobs.map(job => (
                         <p key={job.id} className="mono-data">
-                          Patch retest ({job.fixture}) → {job.verdict ?? job.state}
+                          Patch retest ({job.fixture ?? job.sourceRevision?.slice(0, 12) ?? "patch"}) → {job.verdict ?? job.state}
                           {job.receiptHash ? ` · receipt ${job.receiptHash.slice(0, 16)}…` : ""}
                         </p>
                       ))}
 
-                      {data.actor.role === "team" && (
+                      {canManageActive && (
                         <div className="inbox-triage-actions">
                           <input
                             aria-label="Triage rationale"
@@ -570,11 +645,21 @@ export function TeamInbox() {
                             onChange={e => setTriageRationale(e.target.value)}
                             placeholder="Human triage rationale (optional)"
                           />
+                          {activeSubmission.programId !== "demo-vault" && (
+                            <input
+                              aria-label="Patch commit SHA"
+                              value={patchCommitSha}
+                              onChange={e => setPatchCommitSha(e.target.value)}
+                              placeholder="40-char patched Git commit SHA for retest"
+                            />
+                          )}
                           <div className="inbox-btn-row">
                             <button type="button" className="site-action site-action-dark focus-ring" disabled={Boolean(busyAction)} onClick={() => void submitTriage("accept")}>Accept</button>
                             <button type="button" className="report-secondary focus-ring" disabled={Boolean(busyAction)} onClick={() => void submitTriage("needs_info")}>Needs info</button>
                             <button type="button" className="report-secondary focus-ring" disabled={Boolean(busyAction)} onClick={() => void submitTriage("reject")}>Reject</button>
-                            <button type="button" className="report-secondary focus-ring" disabled={Boolean(busyAction)} onClick={() => void triggerPatchRetest()}>Run PatchedVault retest</button>
+                            <button type="button" className="report-secondary focus-ring" disabled={Boolean(busyAction)} onClick={() => void triggerPatchRetest()}>
+                              {activeSubmission.programId === "demo-vault" ? "Run PatchedVault retest" : "Run patch commit retest"}
+                            </button>
                           </div>
                         </div>
                       )}
@@ -602,19 +687,40 @@ export function TeamInbox() {
                               <span>402 Challenge: {settleTerms.amount} {settleTerms.asset} → {settleTerms.recipient.slice(0, 16)}… · memo {settleTerms.memo.slice(0, 16)}…</span>
                             </div>
                           )}
-                          {data.actor.role === "team" && (
-                            <div className="inbox-subform-row mt-2">
-                              <input
-                                type="number"
-                                min="1"
-                                max="100"
-                                aria-label="Testnet CCD reward amount"
-                                value={settleAmount}
-                                onChange={e => setSettleAmount(e.target.value)}
-                              />
-                              <button type="button" className="report-secondary focus-ring" disabled={Boolean(busyAction)} onClick={() => void requestX402Settle()}>
-                                Request x402 settlement
-                              </button>
+                          {canManageActive && (
+                            <div className="inbox-triage-actions mt-2">
+                              <div className="inbox-subform-row">
+                                <input
+                                  type="number"
+                                  min="1"
+                                  max="100"
+                                  aria-label="Testnet CCD reward amount"
+                                  value={settleAmount}
+                                  onChange={e => setSettleAmount(e.target.value)}
+                                />
+                                <input
+                                  aria-label="Recipient Testnet address"
+                                  value={settleRecipient}
+                                  onChange={e => setSettleRecipient(e.target.value)}
+                                  placeholder="Optional researcher Concordium address"
+                                />
+                                <button type="button" className="report-secondary focus-ring" disabled={Boolean(busyAction)} onClick={() => void requestX402Settle(false)}>
+                                  Request x402 settlement
+                                </button>
+                              </div>
+                              {settleTerms && (
+                                <div className="inbox-subform-row">
+                                  <input
+                                    aria-label="Testnet payment txHash"
+                                    value={settleTxHash}
+                                    onChange={e => setSettleTxHash(e.target.value)}
+                                    placeholder="Paste 64-hex Testnet CCD txHash for X-PAYMENT"
+                                  />
+                                  <button type="button" className="site-action site-action-dark focus-ring" disabled={Boolean(busyAction) || !settleTxHash.trim()} onClick={() => void requestX402Settle(true)}>
+                                    Verify &amp; Settle X-PAYMENT
+                                  </button>
+                                </div>
+                              )}
                             </div>
                           )}
                         </>

@@ -14,6 +14,8 @@ async function forward(request: Request, context: Context, method: "GET" | "POST
       || (method === "POST" && segments.length === 2 && (segments[1] === "role" || segments[1] === "logout"))
       || (method === "POST" && segments.length === 3 && segments[1] === "concordium" && (segments[2] === "challenge" || segments[2] === "verify"))
     ) ? `/v1/${segments.join("/")}`
+    : segments[0] === "agents" && method === "GET" && segments.length === 2 && /^[1-9A-HJ-NP-Za-km-z]{15,40}$/.test(segments[1])
+      ? `/v1/agents/${segments[1]}`
     : segments[0] === "programs" && (
       (method === "POST" && segments.length === 1)
       || (method === "POST" && segments.length === 2 && segments[1] === "agent-setup")
@@ -23,11 +25,12 @@ async function forward(request: Request, context: Context, method: "GET" | "POST
           segments.length === 2
           || (segments.length === 3 && ["submissions", "jobs"].includes(segments[2]))
           || (segments.length === 4 && segments[2] === "jobs" && jobId.test(segments[3]))
-          || (segments.length === 5 && segments[2] === "jobs" && jobId.test(segments[3]) && segments[4] === "evidence")
+          || (segments.length === 5 && segments[2] === "jobs" && jobId.test(segments[3]) && ["evidence", "anchor"].includes(segments[4]))
         ))
         || (method === "POST" && (
-          (segments.length === 3 && ["invitations", "status", "submissions"].includes(segments[2]))
-          || (segments.length === 5 && segments[2] === "submissions" && jobId.test(segments[3]) && segments[4] === "jobs")
+          (segments.length === 3 && ["invitations", "status", "visibility", "submissions"].includes(segments[2]))
+          || (segments.length === 5 && segments[2] === "jobs" && jobId.test(segments[3]) && segments[4] === "anchor")
+          || (segments.length === 5 && segments[2] === "submissions" && jobId.test(segments[3]) && ["jobs", "agent-note", "triage", "patch-retest", "settle"].includes(segments[4]))
         ))
       ))
     ) ? `/v1/${segments.join("/")}`
