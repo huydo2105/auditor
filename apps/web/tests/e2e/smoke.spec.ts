@@ -693,6 +693,22 @@ test("private team inbox displays findings timeline, supports advisory notes, hu
     await page.getByRole("button", { name: "Open inbox" }).click();
     await expect(page.getByTestId("inbox-actor-banner")).toContainText("Team Reviewer");
 
+    await expect(page.getByRole("tablist", { name: "Inbox workspace" })).toHaveCount(0);
+    await page.getByRole("button", { name: "My projects" }).click();
+    await expect(page.getByRole("heading", { name: "My projects" })).toBeVisible();
+    await expect(page.getByRole("tablist", { name: "Project access" })).toBeVisible();
+    await expect(page.getByRole("group", { name: "Filter inbox items" })).toHaveCount(0);
+    expect(new URL(page.url()).pathname).toBe("/inbox");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+    await page.getByRole("button", { name: "My findings" }).click();
+    await expect(page.getByRole("heading", { name: "My findings" })).toBeVisible();
+    await expect(page.getByText("1 finding", { exact: true })).toBeVisible();
+    await expect(page.getByRole("group", { name: "Filter inbox items" })).toHaveCount(0);
+    expect(new URL(page.url()).pathname).toBe("/inbox");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+    await page.getByRole("button", { name: "Inbox", exact: true }).click();
+    await expect(page.getByRole("group", { name: "Filter inbox items" })).toBeVisible();
+
     await page.getByLabel("Team agent advisory summary").fill("Foundry reproduced exploit cleanly.");
     await page.getByRole("button", { name: "Post advisory note" }).click();
     await expect(page.getByText("Foundry reproduced exploit cleanly.").first()).toBeVisible();

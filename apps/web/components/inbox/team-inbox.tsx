@@ -1,10 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
-import Link from "next/link";
-import { Award, Bot, CheckCircle2, Coins, FileCode2, Inbox, RefreshCw, Search, ShieldCheck, SlidersHorizontal } from "lucide-react";
+import { Award, Bot, CheckCircle2, Coins, FileCode2, FolderOpen, FileText, Inbox, RefreshCw, Search, ShieldCheck } from "lucide-react";
+import { ProjectTables } from "@/components/profile/project-tables";
+import { FindingsTable } from "@/components/profile/findings-table";
 
 type FilterCategory = "all" | "new_finding" | "status_change" | "payment" | "badge";
+type WorkspaceView = "inbox" | "projects" | "findings";
 type TriageDecision = "accept" | "reject" | "needs_info";
 
 type InboxJob = {
@@ -123,6 +125,7 @@ export function TeamInbox({ embedded = false }: { embedded?: boolean } = {}) {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const [category, setCategory] = useState<FilterCategory>("all");
+  const [view, setView] = useState<WorkspaceView>("inbox");
   const [query, setQuery] = useState("");
   const [selectedSubId, setSelectedSubId] = useState<string | null>(null);
 
@@ -400,11 +403,11 @@ export function TeamInbox({ embedded = false }: { embedded?: boolean } = {}) {
     <>
       <div className="inbox-top">
         <div>
-          <h1>Findings, private receipts &amp; triage</h1>
+          <h1>{view === "inbox" ? "Findings, private receipts & triage" : view === "projects" ? "My projects" : "My findings"}</h1>
         </div>
-        <button type="button" className="report-secondary focus-ring" onClick={() => void loadInbox()} disabled={loading}>
+        {view === "inbox" && <button type="button" className="report-secondary focus-ring" onClick={() => void loadInbox()} disabled={loading}>
           <RefreshCw size={15} aria-hidden="true" /> Refresh
-        </button>
+        </button>}
       </div>
 
       {!data && (
@@ -432,7 +435,7 @@ export function TeamInbox({ embedded = false }: { embedded?: boolean } = {}) {
 
       {data && (
         <div className="inbox-layout">
-          <aside className="inbox-sidebar" aria-label="Inbox navigation and filters">
+          <aside className="inbox-sidebar" aria-label="Workspace navigation">
             <div className="inbox-role-card" data-testid="inbox-actor-banner">
               <ShieldCheck size={16} aria-hidden="true" />
               <div>
@@ -442,12 +445,12 @@ export function TeamInbox({ embedded = false }: { embedded?: boolean } = {}) {
             </div>
 
             <nav className="inbox-nav" aria-label="Workspace views">
-              <Link href="/inbox" className="inbox-nav-link is-active focus-ring"><Inbox size={15} aria-hidden="true" /> Inbox</Link>
-              <Link href="/profile/projects" className="inbox-nav-link focus-ring"><SlidersHorizontal size={15} aria-hidden="true" /> My bounties</Link>
-              <Link href="/teams/new" className="inbox-nav-link focus-ring"><Coins size={15} aria-hidden="true" /> Create bounty</Link>
+              <button type="button" className={`inbox-nav-link focus-ring${view === "inbox" ? " is-active" : ""}`} aria-current={view === "inbox" ? "page" : undefined} onClick={() => setView("inbox")}><Inbox size={15} aria-hidden="true" /> Inbox</button>
+              <button type="button" className={`inbox-nav-link focus-ring${view === "projects" ? " is-active" : ""}`} aria-current={view === "projects" ? "page" : undefined} onClick={() => setView("projects")}><FolderOpen size={15} aria-hidden="true" /> My projects</button>
+              <button type="button" className={`inbox-nav-link focus-ring${view === "findings" ? " is-active" : ""}`} aria-current={view === "findings" ? "page" : undefined} onClick={() => setView("findings")}><FileText size={15} aria-hidden="true" /> My findings</button>
             </nav>
 
-            <div className="inbox-filters" role="group" aria-label="Filter inbox items">
+            {view === "inbox" && <div className="inbox-filters" role="group" aria-label="Filter inbox items">
               <span className="inbox-filters-heading">Filters</span>
               {FILTERS.map(f => (
                 <button
@@ -461,10 +464,12 @@ export function TeamInbox({ embedded = false }: { embedded?: boolean } = {}) {
                   <span className="inbox-count">{data.counts[f.id] ?? 0}</span>
                 </button>
               ))}
-            </div>
+            </div>}
           </aside>
 
-          <section className="inbox-main" aria-label="Private notifications and submission timeline">
+          {view === "projects" && <section className="inbox-main inbox-workspace-content" aria-label="My projects"><ProjectTables embedded /></section>}
+          {view === "findings" && <section className="inbox-main inbox-workspace-content" aria-label="My findings"><FindingsTable embedded submissions={data.submissions} /></section>}
+          {view === "inbox" && <section className="inbox-main" aria-label="Private notifications and submission timeline">
             <div className="inbox-search-row">
               <div className="faq-search-wrap">
                 <Search size={16} aria-hidden="true" />
@@ -729,7 +734,7 @@ export function TeamInbox({ embedded = false }: { embedded?: boolean } = {}) {
                 </ol>
               </article>
             )}
-          </section>
+          </section>}
         </div>
       )}
     </>

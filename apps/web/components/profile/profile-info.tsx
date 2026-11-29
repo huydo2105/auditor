@@ -1,8 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
-import { Check, Copy, Inbox, Plus, Wallet } from "lucide-react";
+import { Check, Copy, Wallet } from "lucide-react";
 import { ensureWalletSession } from "@/lib/wallet-session";
 
 type SessionInfo = {

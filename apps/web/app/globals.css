@@ -783,7 +783,7 @@ summary { cursor: pointer; }
 .projects-toolbar .site-action { min-height: 44px; padding: 10px 16px; }
 .projects-table-scroll { overflow-x: auto; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
 .projects-table { width: 100%; min-width: 700px; border-collapse: collapse; text-align: left; }
-.projects-table th { padding: 13px 16px; border-bottom: 1px solid var(--line); color: var(--muted); font-size: .75rem; font-weight: 650; white-space: nowrap; }
+.projects-table th { position: relative; padding: 13px 16px; border-bottom: 1px solid var(--line); color: var(--muted); font-size: .75rem; font-weight: 650; white-space: nowrap; }
 .projects-table td { padding: 17px 16px; border-bottom: 1px solid var(--line); font-size: .88rem; vertical-align: middle; }
 .projects-table tr:last-child td { border-bottom: 0; }
 .projects-table td:first-child { min-width: 190px; }
@@ -974,6 +974,10 @@ html { scroll-padding-top: 96px; }
 .inbox-filters-heading { padding: 4px 10px; color: var(--muted); font-size: .72rem; font-weight: 700; text-transform: uppercase; letter-spacing: .07em; }
 .inbox-nav-link, .inbox-filter-btn { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: 38px; padding: 7px 10px; border: 0; border-radius: 9px; background: transparent; color: var(--muted); font-size: .85rem; font-weight: 550; text-align: left; text-decoration: none; }
 .inbox-nav-link { justify-content: flex-start; }
+.inbox-nav button { cursor: pointer; font-family: inherit; }
+.inbox-workspace-content .projects-view { min-width: 0; }
+.inbox-workspace-content { grid-template-columns: minmax(0, 1fr); }
+.inbox-workspace-content .projects-table-scroll { max-width: 100%; }
 .inbox-nav-link:hover, .inbox-filter-btn:hover { background: var(--page); color: var(--ink); }
 .inbox-nav-link.is-active, .inbox-filter-btn.is-active { background: var(--accent-soft); color: var(--accent); font-weight: 650; }
 .inbox-count { padding: 2px 8px; border-radius: 99px; background: var(--page); font-size: .74rem; font-family: var(--font-geist-mono), monospace; }
