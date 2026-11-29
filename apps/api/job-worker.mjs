@@ -4,11 +4,15 @@ import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { runFixture } from "../../workers/sandbox/runner.mjs";
+import { runArbitrarySubmission } from "../../workers/sandbox/arbitrary-runner.mjs";
 import { receiptFromWorker, publicAnchor } from "../../packages/core/receipt.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 try {
-  if (workerData.kind === "verify") {
+  if (workerData.kind === "arbitrary-verify") {
+    const run = runArbitrarySubmission(workerData.body);
+    parentPort.postMessage({ ok: true, value: run });
+  } else if (workerData.kind === "verify") {
     const run = runFixture(workerData.body.fixture);
     let receipt = null;
     let anchor = null;

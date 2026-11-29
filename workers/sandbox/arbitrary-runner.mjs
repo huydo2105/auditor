@@ -5,9 +5,10 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { IMAGE } from "./runner.mjs";
 
-export const ARBITRARY_IMAGE = process.env.AUDITOR_WORKER_IMAGE ?? IMAGE;
+export const ARBITRARY_IMAGE = process.env.AUDITOR_ARBITRARY_WORKER_IMAGE ?? process.env.AUDITOR_WORKER_IMAGE ?? IMAGE;
 export const MAX_POC_BYTES = 32_768;
 export const EXPLOIT_ORACLE_MARKER = "VERIPOC_ASSERT_EXPLOIT: true";
+const ALLOWED_RUNTIMES = new Set(["runsc", "kata-runtime"]);
 
 const GITHUB_URL_RE = /^https:\/\/github\.com\/([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+?)(?:\.git)?\/?$/;
 const COMMIT_SHA_RE = /^[a-fA-F0-9]{40}$/;
@@ -93,13 +94,33 @@ export function validateArbitraryInput({ sourceUrl, sourceRevision, pocFileName,
   };
 }
 
-export function arbitraryRunArgs(imageId, workspaceDir, testContract, containerName = `auditor-arb-${randomUUID()}`) {
+export function parseGitmodulesUrls(content) {
+  const urls = [];
+  for (const line of String(content ?? "").split(/\r?\n/)) {
+    const match = /^\s*url\s*=\s*(.+?)\s*$/i.exec(line);
+    if (match) urls.push(match[1]);
+  }
+  return urls;
+}
+
+export function arbitraryRunArgs(
+  imageId,
+  workspaceDir,
+  testContract,
+  containerName = `auditor-arb-${randomUUID()}`,
+  runtime = process.env.AUDITOR_DOCKER_RUNTIME ?? "",
+) {
   if (!/^sha256:[a-f0-9]{64}$/.test(imageId)) throw new Error("invalid image ID");
   validateTestContract(testContract);
   if (!/^auditor-arb-[a-f0-9-]+$/.test(containerName)) throw new Error("invalid container name");
+  const normalizedRuntime = typeof runtime === "string" ? runtime.trim() : "";
+  if (normalizedRuntime && !ALLOWED_RUNTIMES.has(normalizedRuntime)) {
+    throw new Error(`unsupported Docker runtime: ${normalizedRuntime}`);
+  }
   const resolvedDir = resolve(workspaceDir);
   return [
     "run", "--rm", "--name", containerName, "--init",
+    ...(normalizedRuntime ? ["--runtime", normalizedRuntime] : []),
     "--network", "none", "--read-only",
     "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
     "--pids-limit", "64", "--memory", "512m", "--cpus", "1",
@@ -202,6 +223,19 @@ function prepareWorkspace({ sourceUrl, sourceRevision, pocFileName, pocSource, r
       const rev = invoke("git", ["-C", workspaceDir, "rev-parse", "HEAD"], { encoding: "utf8", timeout: 10_000, env: gitEnv });
       if (rev.status !== 0 || String(rev.stdout ?? "").trim().toLowerCase() !== sourceRevision) {
         throw new Error("checked out commit does not match pinned sourceRevision");
+      }
+      const gitmodulesPath = join(workspaceDir, ".gitmodules");
+      if (existsSync(gitmodulesPath)) {
+        const subUrls = parseGitmodulesUrls(readFileSync(gitmodulesPath, "utf8"));
+        for (const subUrl of subUrls) {
+          validateGitHubSourceUrl(subUrl);
+        }
+        if (subUrls.length > 0) {
+          const subInit = invoke("git", ["-C", workspaceDir, "submodule", "update", "--init", "--depth", "1"], {
+            encoding: "utf8", timeout: 60_000, env: gitEnv,
+          });
+          if (subInit.status !== 0) throw new Error(`git submodule update failed: ${clean(subInit.stderr)}`);
+        }
       }
       rmSync(join(workspaceDir, ".git"), { recursive: true, force: true });
     }

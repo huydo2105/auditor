@@ -7,8 +7,10 @@ import {
   arbitraryRunArgs,
   classifyArbitraryRun,
   EXPLOIT_ORACLE_MARKER,
+  parseGitmodulesUrls,
   runArbitrarySubmission,
   validateArbitraryInput,
+  validateGitHubSourceUrl,
 } from "./arbitrary-runner.mjs";
 
 const COMMIT = "361349bae6c0b77bcdd7f66c2504063bbdab40a4";
@@ -46,6 +48,15 @@ test("arbitraryRunArgs enforces network none, read-only root, dropped caps, non-
   assert.ok(args.includes("--offline"));
   assert.ok(args.includes("--match-contract") && args[args.indexOf("--match-contract") + 1] === "ReentrancyVaultTest");
   assert.ok(args.some(arg => arg.endsWith(":/workspace:ro")));
+
+  const gvisorArgs = arbitraryRunArgs(IMAGE_ID, "/tmp/ws", "ReentrancyVaultTest", "auditor-arb-1234", "runsc");
+  assert.ok(gvisorArgs.includes("--runtime") && gvisorArgs[gvisorArgs.indexOf("--runtime") + 1] === "runsc");
+  assert.throws(() => arbitraryRunArgs(IMAGE_ID, "/tmp/ws", "ReentrancyVaultTest", "auditor-arb-1234", "unsafe-runtime"), /unsupported Docker runtime/);
+
+  const urls = parseGitmodulesUrls('[submodule "lib/forge-std"]\n  url = https://github.com/foundry-rs/forge-std\n[submodule "bad"]\n  url = file:///etc/passwd\n');
+  assert.equal(urls.length, 2);
+  assert.doesNotThrow(() => validateGitHubSourceUrl(urls[0]));
+  assert.throws(() => validateGitHubSourceUrl(urls[1]), /github\.com/);
 });
 
 test("validateArbitraryInput rejects unsafe URLs, commits, path traversal filenames, oversized files, and forbidden cheatcodes", () => {

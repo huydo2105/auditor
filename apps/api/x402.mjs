@@ -3,6 +3,10 @@ import { ConcordiumGRPCWebClient } from "@concordium/web-sdk";
 import { CCD_TESTNET_EXPLORER, CONCORDIUM_TESTNET_CHAIN } from "../../packages/core/concordium-anchor.mjs";
 
 export const DEFAULT_X402_CAP = 100;
+export const CONCORDIUM_MAINNET_CHAIN = "ccd:9dd9ca4d19e9393877d2c44b70f89acbfc0883c2243e5eeaecc0d1cd0503f478";
+export const ACTIVE_CONCORDIUM_NETWORK = process.env.CONCORDIUM_NETWORK === "mainnet"
+  ? CONCORDIUM_MAINNET_CHAIN
+  : CONCORDIUM_TESTNET_CHAIN;
 const DEFAULT_ASSET = "CCD";
 const DEFAULT_RECIPIENT = process.env.VERIPOC_X402_RECIPIENT || "3x4mP1eResearcherTestnetRecipientAddress0000000000";
 
@@ -14,7 +18,7 @@ export function buildPaymentTerms({
   submissionId,
   amount,
   asset = DEFAULT_ASSET,
-  network = CONCORDIUM_TESTNET_CHAIN,
+  network = ACTIVE_CONCORDIUM_NETWORK,
   recipient = DEFAULT_RECIPIENT,
   receiptSha256,
   patchReceiptSha256,
@@ -44,15 +48,60 @@ export function buildPaymentTerms({
   };
 }
 
-export async function verifyConcordiumTestnetTx(txHash, {
+function extractTransferEvents(summary) {
+  const events = [];
+  if (Array.isArray(summary?.events)) events.push(...summary.events);
+  if (Array.isArray(summary?.effects?.events)) events.push(...summary.effects.events);
+  return events;
+}
+
+function decodeMemoHex(raw) {
+  if (typeof raw !== "string") return "";
+  if (/^[a-f0-9]{64}$/i.test(raw)) return raw.toLowerCase();
+  if (/^[a-f0-9]+$/i.test(raw) && raw.length % 2 === 0) {
+    try { return Buffer.from(raw, "hex").toString("utf8"); } catch { return raw; }
+  }
+  return raw;
+}
+
+export async function verifyConcordiumTestnetTx(txHash, terms = {}, {
   grpcUrl = process.env.CONCORDIUM_GRPC_URL || "https://grpc.testnet.concordium.com",
   grpcPort = Number(process.env.CONCORDIUM_GRPC_PORT || 20000),
+  grpcClient = null,
 } = {}) {
-  const client = new ConcordiumGRPCWebClient(grpcUrl, grpcPort, { timeout: 10_000 });
+  const client = grpcClient ?? new ConcordiumGRPCWebClient(grpcUrl, grpcPort, { timeout: 10_000 });
   const itemStatus = await client.getBlockItemStatus(txHash);
   const statusKind = itemStatus?.status;
   if (statusKind !== "finalized" && statusKind !== "committed") {
     return { verified: false, reason: `transaction status is ${String(statusKind ?? "unknown")}` };
+  }
+  const summary = itemStatus?.outcome?.summary;
+  if (summary && typeof summary === "object") {
+    if (summary.rejectReason || summary.type === "failed" || summary.transactionType === "failed") {
+      return { verified: false, reason: "on-chain transaction failed or was rejected" };
+    }
+    const events = extractTransferEvents(summary);
+    const transfer = events.find(e => e?.tag === "Transferred" || e?.tag === "TransferMemo" || (e?.to && e?.amount !== undefined));
+    if (transfer) {
+      const onChainTo = typeof transfer.to === "string" ? transfer.to : transfer.to?.address;
+      if (terms.recipient && onChainTo && onChainTo !== terms.recipient) {
+        return { verified: false, reason: "on-chain transfer recipient mismatch" };
+      }
+      const rawMicro = transfer.amount?.microCcdAmount ?? transfer.amount;
+      if (terms.amount && rawMicro !== undefined) {
+        const expectedMicro = BigInt(Math.round(Number(terms.amount) * 1_000_000));
+        if (BigInt(rawMicro) < expectedMicro) {
+          return { verified: false, reason: "on-chain transfer amount below settlement terms" };
+        }
+      }
+      const memoEvent = events.find(e => e?.memo !== undefined);
+      if (terms.memo && memoEvent?.memo) {
+        const decoded = decodeMemoHex(memoEvent.memo);
+        if (decoded !== terms.memo && !decoded.includes(terms.memo)) {
+          return { verified: false, reason: "on-chain transfer memo does not match receipt binding" };
+        }
+      }
+    }
   }
   return { verified: true, explorerUrl: `${CCD_TESTNET_EXPLORER}${txHash}` };
 }

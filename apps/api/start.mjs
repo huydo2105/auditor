@@ -11,5 +11,7 @@ const server = createApiServer({ token: process.env.AUDITOR_API_TOKEN,
   allowedOrigins: listEnv(process.env.AUDITOR_ALLOWED_ORIGINS),
   teamAccounts: listEnv(process.env.AUDITOR_TEAM_ACCOUNTS),
   invitedResearcherAccounts: listEnv(process.env.AUDITOR_RESEARCHER_ACCOUNTS),
-  programStorePath: process.env.AUDITOR_PROGRAM_STORE ?? ".local/programs.json" });
+  programStorePath: process.env.AUDITOR_PROGRAM_STORE ?? ".local/programs.json",
+  stateStorePath: process.env.AUDITOR_STATE_STORE ?? ".local/state.json",
+  trustProxy: process.env.AUDITOR_TRUST_PROXY === "true" });
 server.listen(port, "127.0.0.1", () => console.log(`Auditor local API: http://127.0.0.1:${port}`));
