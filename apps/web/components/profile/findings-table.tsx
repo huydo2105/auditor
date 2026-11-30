@@ -20,7 +20,7 @@ type FindingRow = {
   settlement?: { settled: boolean; amount: string; asset: string } | null;
 };
 
-export function FindingsTable() {
+export function FindingsTable({ embedded = false, submissions }: { embedded?: boolean; submissions?: FindingRow[] } = {}) {
   const [rows, setRows] = useState<FindingRow[]>([]);
   const [signedOut, setSignedOut] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -29,6 +29,7 @@ export function FindingsTable() {
   const [refresh, setRefresh] = useState(0);
 
   useEffect(() => {
+    if (submissions) return;
     let active = true;
     async function load() {
       setLoading(true);
@@ -56,7 +57,9 @@ export function FindingsTable() {
     }
     void load();
     return () => { active = false; };
-  }, [refresh]);
+  }, [refresh, submissions]);
+
+  const visibleRows = submissions ?? rows;
 
   async function signIn() {
     setBusy(true);
@@ -73,10 +76,10 @@ export function FindingsTable() {
 
   return (
     <div className="projects-view">
-      <h2>Findings</h2>
+      {!embedded && <h2>Findings</h2>}
       <div className="projects-toolbar">
-        <span>{loading ? "Loading findings…" : `${rows.length} ${rows.length === 1 ? "finding" : "findings"}`}</span>
-        <Link href="/inbox" className="site-action site-action-dark focus-ring">Open Team Inbox</Link>
+        <span>{!submissions && loading ? "Loading findings…" : `${visibleRows.length} ${visibleRows.length === 1 ? "finding" : "findings"}`}</span>
+        {!embedded && <Link href="/inbox" className="site-action site-action-dark focus-ring">Open Team Inbox</Link>}
       </div>
       <div className="projects-table-scroll">
         <table className="projects-table">
@@ -92,7 +95,7 @@ export function FindingsTable() {
             </tr>
           </thead>
           <tbody>
-            {rows.map(row => {
+            {visibleRows.map(row => {
               const latestJob = row.jobs[row.jobs.length - 1];
               const verdict = latestJob?.verdict ?? latestJob?.state ?? "pending";
               const payoutLabel = row.settlement?.settled
@@ -121,7 +124,7 @@ export function FindingsTable() {
           </tbody>
         </table>
       </div>
-      {!loading && rows.length === 0 && (
+      {(submissions || !loading) && visibleRows.length === 0 && (
         <div className="projects-empty">
           {error && <p role="alert">{error}</p>}
           {signedOut ? (

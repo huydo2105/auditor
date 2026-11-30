@@ -25,7 +25,7 @@ async function readProjects(path: string, allowForbidden = false): Promise<Proje
   return body.programs;
 }
 
-export function ProjectTables() {
+export function ProjectTables({ embedded = false }: { embedded?: boolean } = {}) {
   const [tab, setTab] = useState<Tab>("owned");
   const [owned, setOwned] = useState<Project[]>([]);
   const [invited, setInvited] = useState<Project[]>([]);
@@ -81,7 +81,7 @@ export function ProjectTables() {
 
   const projects = tab === "owned" ? owned : invited;
   return <div className="projects-view">
-    <h2>Projects</h2>
+    {!embedded && <h2>Projects</h2>}
     <div className="projects-tabs" role="tablist" aria-label="Project access">
       {(["owned", "invited"] as const).map(value => <button key={value} type="button"
         id={`${value}-projects-tab`} role="tab" aria-selected={tab === value}
