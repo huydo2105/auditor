@@ -434,7 +434,7 @@ export function TeamInbox({ embedded = false }: { embedded?: boolean } = {}) {
       )}
 
       {data && (
-        <div className="inbox-layout">
+        <div className={`inbox-layout${view === "inbox" ? " inbox-layout-filtered" : ""}`}>
           <aside className="inbox-sidebar" aria-label="Workspace navigation">
             <div className="inbox-role-card" data-testid="inbox-actor-banner">
               <ShieldCheck size={16} aria-hidden="true" />
@@ -450,21 +450,6 @@ export function TeamInbox({ embedded = false }: { embedded?: boolean } = {}) {
               <button type="button" className={`inbox-nav-link focus-ring${view === "findings" ? " is-active" : ""}`} aria-current={view === "findings" ? "page" : undefined} onClick={() => setView("findings")}><FileText size={15} aria-hidden="true" /> My findings</button>
             </nav>
 
-            {view === "inbox" && <div className="inbox-filters" role="group" aria-label="Filter inbox items">
-              <span className="inbox-filters-heading">Filters</span>
-              {FILTERS.map(f => (
-                <button
-                  key={f.id}
-                  type="button"
-                  className={`inbox-filter-btn focus-ring${category === f.id ? " is-active" : ""}`}
-                  aria-pressed={category === f.id}
-                  onClick={() => setCategory(f.id)}
-                >
-                  <span>{f.label}</span>
-                  <span className="inbox-count">{data.counts[f.id] ?? 0}</span>
-                </button>
-              ))}
-            </div>}
           </aside>
 
           {view === "projects" && <section className="inbox-main inbox-workspace-content" aria-label="My projects"><ProjectTables embedded /></section>}
@@ -735,6 +720,23 @@ export function TeamInbox({ embedded = false }: { embedded?: boolean } = {}) {
               </article>
             )}
           </section>}
+          {view === "inbox" && <aside className="inbox-filter-sidebar" aria-label="Inbox filters">
+            <div className="inbox-filters" role="group" aria-label="Filter inbox items">
+              <span className="inbox-filters-heading">Filters</span>
+              {FILTERS.map(f => (
+                <button
+                  key={f.id}
+                  type="button"
+                  className={`inbox-filter-btn focus-ring${category === f.id ? " is-active" : ""}`}
+                  aria-pressed={category === f.id}
+                  onClick={() => setCategory(f.id)}
+                >
+                  <span>{f.label}</span>
+                  <span className="inbox-count">{data.counts[f.id] ?? 0}</span>
+                </button>
+              ))}
+            </div>
+          </aside>}
         </div>
       )}
     </>

@@ -708,6 +708,17 @@ test("private team inbox displays findings timeline, supports advisory notes, hu
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
     await page.getByRole("button", { name: "Inbox", exact: true }).click();
     await expect(page.getByRole("group", { name: "Filter inbox items" })).toBeVisible();
+    await page.setViewportSize({ width: 1280, height: 800 });
+    const inboxBounds = await page.getByRole("region", { name: "Private notifications and submission timeline" }).boundingBox();
+    const filterBounds = await page.getByRole("complementary", { name: "Inbox filters" }).boundingBox();
+    expect(inboxBounds).not.toBeNull();
+    expect(filterBounds).not.toBeNull();
+    expect(filterBounds!.x).toBeGreaterThan(inboxBounds!.x + inboxBounds!.width);
+    await page.setViewportSize({ width: 320, height: 800 });
+    const mobileFilterBounds = await page.getByRole("complementary", { name: "Inbox filters" }).boundingBox();
+    const mobileInboxBounds = await page.getByRole("region", { name: "Private notifications and submission timeline" }).boundingBox();
+    expect(mobileFilterBounds!.y).toBeLessThan(mobileInboxBounds!.y);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 
     await page.getByLabel("Team agent advisory summary").fill("Foundry reproduced exploit cleanly.");
     await page.getByRole("button", { name: "Post advisory note" }).click();
