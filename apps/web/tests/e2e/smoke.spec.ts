@@ -624,6 +624,49 @@ test("Concordium wallet connects and disconnects while the API is unavailable", 
   expect(authPosts).toEqual([]);
 });
 
+test("inbox follows wallet session changes without a local token", async ({ page }) => {
+  let signedIn = false;
+  let inboxRequests = 0;
+  await page.route("**/v1/auth/me", route => route.fulfill({ status: 200, contentType: "application/json",
+    body: JSON.stringify(signedIn
+      ? { authenticated: true, account: "inbox-test-team", csrfToken: "test-csrf" }
+      : { authenticated: false }) }));
+  await page.route("**/v1/inbox", route => {
+    inboxRequests++;
+    return route.fulfill({ status: signedIn ? 200 : 401, contentType: "application/json",
+      body: JSON.stringify(signedIn
+        ? { actor: { id: "inbox-test-team", role: "team" }, counts: { all: 0, new_finding: 0, status_change: 0, payment: 0, badge: 0 }, items: [], submissions: [] }
+        : { error: "unauthorized" }) });
+  });
+  await page.route("**/v1/auth/logout", route => {
+    expect(route.request().headers()["x-auditor-csrf"]).toBe("test-csrf");
+    signedIn = false;
+    return route.fulfill({ status: 200, contentType: "application/json", body: "{}" });
+  });
+
+  await page.goto("/inbox");
+  await expect(page.getByRole("button", { name: "Sign in with Concordium" })).toBeVisible();
+  await expect(page.getByLabel("Local program token")).toHaveCount(0);
+  expect(inboxRequests).toBe(0);
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Sign in with Concordium" })).toBeVisible();
+  expect(inboxRequests).toBe(0);
+
+  signedIn = true;
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent("auditor:session-changed", {
+    detail: { authenticated: true, account: "inbox-test-team", csrfToken: "test-csrf" },
+  })));
+  await expect(page.getByTestId("inbox-actor-banner")).toContainText("Team Reviewer");
+  expect(inboxRequests).toBeGreaterThan(0);
+  await page.reload();
+  await expect(page.getByTestId("inbox-actor-banner")).toBeVisible();
+
+  await page.getByRole("button", { name: /Account menu for inbox/ }).click();
+  await page.getByRole("menuitem", { name: "Sign out" }).click();
+  await expect(page.getByRole("button", { name: "Sign in with Concordium" })).toBeVisible();
+  await expect(page.getByTestId("inbox-actor-banner")).toHaveCount(0);
+});
+
 test("private team inbox displays findings timeline, supports advisory notes, human triage, patch retest, and fits 320px", async ({ browser, baseURL }) => {
   const operatorToken = "inbox-e2e-operator-token-thirty-two-chars-00001";
   const teamToken = "inbox-e2e-team-token-at-least-thirty-two-chars-2";
@@ -661,14 +704,17 @@ test("private team inbox displays findings timeline, supports advisory notes, hu
 
     const context = await browser.newContext({ baseURL });
     const page = await context.newPage();
+    await page.route("**/v1/auth/me", route => route.fulfill({ status: 200, contentType: "application/json",
+      body: JSON.stringify({ authenticated: true, account: "inbox-test-team", csrfToken: "inbox-test-csrf" }) }));
     await page.route("**/v1/**", async route => {
       const req = route.request();
       const url = new URL(req.url());
       if (!url.pathname.startsWith("/v1/inbox") && !url.pathname.startsWith("/v1/programs/demo-vault")) {
-        return route.continue();
+        return route.fallback();
       }
-      const headers: Record<string, string> = {};
-      for (const name of ["authorization", "content-type", "idempotency-key"]) {
+      expect(req.headers().authorization).toBeUndefined();
+      const headers: Record<string, string> = { authorization: `Bearer ${teamToken}` };
+      for (const name of ["content-type", "idempotency-key"]) {
         const value = req.headers()[name];
         if (value) headers[name] = value;
       }
@@ -689,8 +735,6 @@ test("private team inbox displays findings timeline, supports advisory notes, hu
     await expect(page.getByRole("heading", { name: /Findings, private receipts & triage/ })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 
-    await page.getByLabel("Local program token").fill(teamToken);
-    await page.getByRole("button", { name: "Open inbox" }).click();
     await expect(page.getByTestId("inbox-actor-banner")).toContainText("Team Reviewer");
 
     await expect(page.getByRole("tablist", { name: "Inbox workspace" })).toHaveCount(0);

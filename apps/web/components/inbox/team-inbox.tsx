@@ -1,9 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Award, Bot, CheckCircle2, Coins, FileCode2, FolderOpen, FileText, Inbox, RefreshCw, Search, ShieldCheck } from "lucide-react";
 import { ProjectTables } from "@/components/profile/project-tables";
 import { FindingsTable } from "@/components/profile/findings-table";
+import { ensureWalletSession } from "@/lib/wallet-session";
 
 type FilterCategory = "all" | "new_finding" | "status_change" | "payment" | "badge";
 type WorkspaceView = "inbox" | "projects" | "findings";
@@ -116,14 +117,14 @@ const nextKey = (prefix: string) =>
   `${prefix}-${typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2, 12)}`;
 
 export function TeamInbox({ embedded = false }: { embedded?: boolean } = {}) {
-  const [token, setToken] = useState("");
-  const [tokenDraft, setTokenDraft] = useState("");
-  const [useCookie, setUseCookie] = useState(true);
   const [csrfToken, setCsrfToken] = useState("");
   const [walletAccount, setWalletAccount] = useState("");
   const [data, setData] = useState<InboxResponse | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
+  const [authState, setAuthState] = useState<"checking" | "signed-out" | "signed-in" | "error">("checking");
+  const [signingIn, setSigningIn] = useState(false);
+  const requestId = useRef(0);
   const [category, setCategory] = useState<FilterCategory>("all");
   const [view, setView] = useState<WorkspaceView>("inbox");
   const [query, setQuery] = useState("");
@@ -142,28 +143,41 @@ export function TeamInbox({ embedded = false }: { embedded?: boolean } = {}) {
   const [actionMessage, setActionMessage] = useState("");
 
   const authHeaders = useCallback((withCsrf = false): Record<string, string> => {
-    if (token) return { authorization: `Bearer ${token}` };
     return withCsrf && csrfToken ? { "x-auditor-csrf": csrfToken } : {};
-  }, [token, csrfToken]);
+  }, [csrfToken]);
 
   const loadInbox = useCallback(async (withSpinner = true) => {
+    const currentRequest = ++requestId.current;
+    let sessionVerified = false;
     if (withSpinner) setLoading(true);
     setError("");
     try {
-      const [res, meRes] = await Promise.all([
-        fetch("/v1/inbox", { credentials: "same-origin", cache: "no-store", headers: authHeaders() }),
-        token ? Promise.resolve(null) : fetch("/v1/auth/me", { credentials: "same-origin", cache: "no-store" }),
-      ]);
-      if (meRes?.ok) {
-        const me = await meRes.json().catch(() => ({}));
-        if (me?.csrfToken) setCsrfToken(String(me.csrfToken));
-        if (me?.account) setWalletAccount(String(me.account));
+      const meRes = await fetch("/v1/auth/me", { credentials: "same-origin", cache: "no-store" });
+      if (currentRequest !== requestId.current) return;
+      if (!meRes.ok) throw new Error("Could not check your sign-in status.");
+      const me = await meRes.json();
+      if (currentRequest !== requestId.current) return;
+      if (!me?.authenticated || typeof me.account !== "string") {
+        setData(null);
+        setSelectedSubId(null);
+        setCsrfToken("");
+        setWalletAccount("");
+        setAuthState("signed-out");
+        return;
       }
+      setAuthState("signed-in");
+      sessionVerified = true;
+      setCsrfToken(typeof me.csrfToken === "string" ? me.csrfToken : "");
+      setWalletAccount(me.account);
+      const res = await fetch("/v1/inbox", { credentials: "same-origin", cache: "no-store" });
       const json = await res.json().catch(() => ({}));
+      if (currentRequest !== requestId.current) return;
       if (!res.ok) {
         if (res.status === 401) {
           setData(null);
-          setError(token ? "Bearer token rejected. Check your team or researcher token." : "");
+          setCsrfToken("");
+          setWalletAccount("");
+          setAuthState("signed-out");
         } else {
           setError(json.error || "Unable to load private inbox.");
         }
@@ -173,51 +187,60 @@ export function TeamInbox({ embedded = false }: { embedded?: boolean } = {}) {
       const requested = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("submission") : null;
       setSelectedSubId(prev => prev ?? (requested && json.submissions?.some((s: InboxSubmission) => s.id === requested) ? requested : json.submissions?.[0]?.id) ?? null);
     } catch {
-      setError("Verification API is unavailable.");
+      if (currentRequest === requestId.current) {
+        setData(null);
+        setAuthState(sessionVerified ? "signed-in" : "error");
+        setError(sessionVerified ? "Unable to load private inbox. Please retry." : "Could not check your sign-in status. Please retry.");
+      }
     } finally {
-      setLoading(false);
+      if (currentRequest === requestId.current) setLoading(false);
     }
-  }, [authHeaders, token]);
+  }, []);
 
   useEffect(() => {
-    if (!useCookie && !token) return;
     let active = true;
-    Promise.all([
-      fetch("/v1/inbox", { credentials: "same-origin", cache: "no-store", headers: token ? { authorization: `Bearer ${token}` } : {} }),
-      token ? Promise.resolve(null) : fetch("/v1/auth/me", { credentials: "same-origin", cache: "no-store" }),
-    ])
-      .then(async ([res, meRes]) => ({
-        ok: res.ok,
-        status: res.status,
-        json: await res.json().catch(() => ({})),
-        me: meRes?.ok ? await meRes.json().catch(() => ({})) : null,
-      }))
-      .then(({ ok, status, json, me }) => {
-        if (!active) return;
-        if (me?.csrfToken) setCsrfToken(String(me.csrfToken));
-        if (me?.account) setWalletAccount(String(me.account));
-        if (!ok) {
-          if (status === 401) {
-            setData(null);
-            setError(token ? "Bearer token rejected. Check your team or researcher token." : "");
-          } else {
-            setError(json.error || "Unable to load private inbox.");
-          }
-          return;
-        }
-        setData(json as InboxResponse);
-        const requested = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("submission") : null;
-        setSelectedSubId(prev => prev ?? (requested && json.submissions?.some((s: InboxSubmission) => s.id === requested) ? requested : json.submissions?.[0]?.id) ?? null);
-      })
-      .catch(() => { if (active) setError("Verification API is unavailable."); })
-      .finally(() => { if (active) setLoading(false); });
-    return () => { active = false; };
-  }, [useCookie, token]);
+    const requests = requestId;
+    queueMicrotask(() => { if (active) void loadInbox(); });
+    const onSessionChanged = (event: Event) => {
+      const session = (event as CustomEvent<{ authenticated?: boolean } | null>).detail;
+      if (!session?.authenticated) {
+        ++requestId.current;
+        setData(null);
+        setSelectedSubId(null);
+        setCsrfToken("");
+        setWalletAccount("");
+        setAuthState("signed-out");
+        setLoading(false);
+        return;
+      }
+      setData(null);
+      void loadInbox();
+    };
+    const onFocus = () => { void loadInbox(false); };
+    const onVisible = () => { if (document.visibilityState === "visible") void loadInbox(false); };
+    window.addEventListener("auditor:session-changed", onSessionChanged);
+    window.addEventListener("focus", onFocus);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      active = false;
+      ++requests.current;
+      window.removeEventListener("auditor:session-changed", onSessionChanged);
+      window.removeEventListener("focus", onFocus);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [loadInbox]);
 
-  function submitToken(event: FormEvent) {
-    event.preventDefault();
-    setUseCookie(false);
-    setToken(tokenDraft.trim());
+  async function signIn() {
+    setSigningIn(true);
+    setError("");
+    try {
+      await ensureWalletSession();
+      await loadInbox();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not sign in with Concordium.");
+    } finally {
+      setSigningIn(false);
+    }
   }
 
   const visibleItems = useMemo(() => {
@@ -405,33 +428,29 @@ export function TeamInbox({ embedded = false }: { embedded?: boolean } = {}) {
         <div>
           <h1>{view === "inbox" ? "Findings, private receipts & triage" : view === "projects" ? "My projects" : "My findings"}</h1>
         </div>
-        {view === "inbox" && <button type="button" className="report-secondary focus-ring" onClick={() => void loadInbox()} disabled={loading}>
+        {view === "inbox" && data && <button type="button" className="report-secondary focus-ring" onClick={() => void loadInbox()} disabled={loading}>
           <RefreshCw size={15} aria-hidden="true" /> Refresh
         </button>}
       </div>
 
-      {!data && (
+      {!data && !loading && (
         <section className="inbox-auth-card" aria-label="Authorize inbox access">
-          <h2>Open private inbox</h2>
-          <p>Sign in with your Concordium team/researcher wallet from the header, or enter your local API role token below (held in page memory only).</p>
-          <form className="inbox-token-form" onSubmit={submitToken}>
-            <label htmlFor="inbox-token-input">Local program token</label>
-            <div className="inbox-token-row">
-              <input
-                id="inbox-token-input"
-                type="password"
-                value={tokenDraft}
-                onChange={e => setTokenDraft(e.target.value)}
-                placeholder="Paste team or researcher token"
-              />
-              <button type="submit" className="site-action site-action-dark focus-ring" disabled={!tokenDraft.trim()}>
-                Open inbox
-              </button>
-            </div>
-          </form>
+          <h2>{authState === "signed-out" ? "Sign in to open your inbox" : "Private inbox unavailable"}</h2>
+          <p>{authState === "signed-out" ? "Sign in with your Concordium wallet to view your private findings and receipts." : "We could not confirm your session or load your inbox."}</p>
+          {authState === "signed-out" ? (
+            <button type="button" className="site-action site-action-dark focus-ring" disabled={signingIn} onClick={() => void signIn()}>
+              {signingIn ? "Signing in…" : "Sign in with Concordium"}
+            </button>
+          ) : (
+            <button type="button" className="site-action site-action-dark focus-ring" onClick={() => void loadInbox()}>
+              Retry session check
+            </button>
+          )}
           {error && <p role="alert" className="verification-error rounded-lg p-3 text-sm mt-3" data-testid="inbox-error">{error}</p>}
         </section>
       )}
+
+      {!data && loading && <p role="status">Checking sign-in status…</p>}
 
       {data && (
         <div className={`inbox-layout${view === "inbox" ? " inbox-layout-filtered" : ""}`}>

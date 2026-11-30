@@ -961,9 +961,6 @@ html { scroll-padding-top: 96px; }
 .inbox-top h1 { margin-top: 8px; font-size: clamp(1.9rem, 3.6vw, 2.8rem); letter-spacing: -.045em; }
 .inbox-auth-card { max-width: 640px; padding: 28px; border: 1px solid var(--line); border-radius: 18px; background: var(--surface); }
 .inbox-auth-card p { margin: 10px 0 18px; color: var(--muted); line-height: 1.6; }
-.inbox-token-form label { display: block; margin-bottom: 8px; font-size: .86rem; font-weight: 650; }
-.inbox-token-row { display: flex; flex-wrap: wrap; gap: 10px; }
-.inbox-token-row input { flex: 1 1 260px; min-height: 44px; padding: 10px 13px; border: 1px solid var(--line); border-radius: 10px; background: var(--page); color: var(--ink); }
 .inbox-layout { display: grid; grid-template-columns: 240px minmax(0, 1fr); align-items: start; gap: 26px; }
 .inbox-layout-filtered { grid-template-columns: 225px minmax(0, 1fr) 200px; gap: 20px; }
 .inbox-sidebar { display: grid; gap: 18px; padding: 18px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); }

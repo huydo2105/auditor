@@ -69,6 +69,10 @@ export function AccountMenu() {
 
     const onSessionChanged = (event: Event) => {
       const detail = (event as CustomEvent<WalletSession | null>).detail;
+      if (active && !detail) {
+        setSession(null);
+        return;
+      }
       if (active && detail?.authenticated && typeof detail.account === "string") {
         setSession(detail);
         setWalletAccount(detail.account);
@@ -154,6 +158,7 @@ export function AccountMenu() {
       setSession(null);
       setWalletAccount(null);
       setMenuOpen(false);
+      window.dispatchEvent(new CustomEvent("auditor:session-changed", { detail: null }));
     } catch {
       setError("Could not sign out. Your Auditor session is still active.");
     } finally {
