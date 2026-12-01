@@ -1037,3 +1037,22 @@ html { scroll-padding-top: 96px; }
     transition: none;
   }
 }
+
+/* Issue #70: GitHub source picker */
+.github-picker { display: grid; gap: 14px; margin-bottom: 22px; padding: 18px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface, var(--page)); }
+.github-picker-muted { display: flex; gap: 10px; align-items: flex-start; color: var(--muted, inherit); font-size: .9rem; }
+.github-picker-muted p { margin: 0; }
+.github-picker-head { display: flex; gap: 12px; align-items: flex-start; }
+.github-picker-head p { margin: 4px 0 0; font-size: .88rem; color: var(--muted, inherit); }
+.github-picker-head .draft-generate-button { display: inline-flex; gap: 6px; align-items: center; }
+.github-picker-check { display: flex !important; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 !important; font-size: .88rem; font-weight: 600; }
+.github-picker-check input { width: auto !important; flex: none; padding: 0 !important; margin: 0; }
+.github-picker-check span { color: var(--muted, inherit); }
+.github-picker .site-action { justify-self: start; }
+.github-picker-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.github-picker-grid label { display: grid; gap: 6px; font-weight: 650; font-size: .88rem; }
+.github-picker-grid select { width: 100%; padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--page); color: var(--ink); font: inherit; }
+.github-picker-wide { grid-column: 1 / -1; }
+.github-picker-label { display: inline-flex; gap: 6px; align-items: center; }
+.github-picker-pinned { display: flex; gap: 6px; align-items: center; margin: 0; font-size: .86rem; color: var(--accent); }
+@media (max-width: 640px) { .github-picker-grid { grid-template-columns: 1fr; } }

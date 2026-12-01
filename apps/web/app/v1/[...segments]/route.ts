@@ -15,6 +15,10 @@ async function forward(request: Request, context: Context, method: "GET" | "POST
       || (method === "POST" && segments.length === 2 && (segments[1] === "role" || segments[1] === "logout"))
       || (method === "POST" && segments.length === 3 && segments[1] === "concordium" && (segments[2] === "challenge" || segments[2] === "verify"))
     ) ? `/v1/${segments.join("/")}`
+    : segments[0] === "github" && segments.length === 2 && (
+      (method === "GET" && ["status", "repos"].includes(segments[1]))
+      || (method === "POST" && ["connect", "callback", "disconnect", "commits"].includes(segments[1]))
+    ) ? `/v1/github/${segments[1]}`
     : segments[0] === "agents" && method === "GET" && segments.length === 2 && /^[1-9A-HJ-NP-Za-km-z]{15,40}$/.test(segments[1])
       ? `/v1/agents/${segments[1]}`
     : segments[0] === "programs" && (
