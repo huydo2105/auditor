@@ -431,7 +431,33 @@ test("profile refreshes saved programs when the wallet session changes", async (
   await page.evaluate(() => window.dispatchEvent(new CustomEvent("auditor:session-changed", { detail: { authenticated: true, account: "mock-team-account" } })));
   await expect(page.getByRole("table", { name: "Owned projects" })).toContainText("Saved vault");
   await expect(page.getByRole("table", { name: "Owned projects" })).not.toContainText("Invited review");
-  await expect(page.getByRole("link", { name: "Open Saved vault" })).toHaveAttribute("href", "/programs/11111111-1111-1111-1111-111111111111");
+  await page.route("**/v1/programs/11111111-1111-1111-1111-111111111111", route => route.fulfill({ status: 200,
+    contentType: "application/json", body: JSON.stringify({ program: { id: "11111111-1111-1111-1111-111111111111",
+      name: "Saved vault", ownerAccount: "mock-team-account", status: "active", visibility: "public",
+      verification: "not-configured", sourceUrl: "https://example.org/vault", sourceRevision: "a".repeat(40),
+      chain: "evm-local", permittedTargets: ["src/Vault.sol"], rules: "Review the vault", exclusions: "Other targets",
+      runLimit: 2 } }) }));
+  await page.route("**/v1/inbox", route => route.fulfill({ status: 200, contentType: "application/json",
+    body: JSON.stringify({ submissions: [
+      { id: "s1", programId: "11111111-1111-1111-1111-111111111111", programName: "Saved vault", authorId: "agent-1",
+        report: { title: "Share inflation", location: "Vault.sol" }, triage: null, jobs: [{ state: "finished", verdict: "reproduced" }] },
+      { id: "s2", programId: "99999999-9999-9999-9999-999999999999", programName: "Other", authorId: "agent-2",
+        report: { title: "Unrelated", location: "X.sol" }, triage: null, jobs: [] }] }) }));
+  const expand = page.getByRole("button", { name: "Expand details for Saved vault" });
+  await expect(expand).toHaveAttribute("aria-expanded", "false");
+  await expand.click();
+  const detail = page.getByRole("region", { name: "Saved vault details" });
+  await expect(detail).toContainText("Program ID (for MCP agents)");
+  await expect(detail).toContainText("src/Vault.sol");
+  await expect(detail.getByRole("link", { name: "Open full page" })).toHaveAttribute("href", "/programs/11111111-1111-1111-1111-111111111111");
+  await expect(detail.getByRole("button", { name: "Pause program" })).toBeVisible();
+  await expect(detail.getByRole("button", { name: /Set program invite-only/ })).toBeVisible();
+  await expect(detail.getByRole("tab", { name: /Findings/ })).toContainText("1");
+  await detail.getByRole("tab", { name: /Findings/ }).click();
+  await expect(detail.getByRole("table")).toContainText("Share inflation");
+  await detail.getByRole("tab", { name: "Details" }).click();
+  await page.getByRole("button", { name: "Collapse details for Saved vault" }).click();
+  await expect(detail).toHaveCount(0);
   await page.getByRole("tab", { name: "Invited" }).click();
   await expect(page.getByRole("table", { name: "Invited projects" })).toContainText("Invited review");
   await expect(page.getByRole("table", { name: "Invited projects" })).not.toContainText("Saved vault");

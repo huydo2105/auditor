@@ -64,11 +64,6 @@ export function FindingsTable({ embedded = false, submissions, unavailable = fal
 
   return (
     <div className="projects-view">
-      {!embedded && <h2>Findings</h2>}
-      <div className="projects-toolbar">
-        <span>{unavailable ? "Findings unavailable" : !submissions && loading ? "Loading findings…" : `${visibleRows.length} ${visibleRows.length === 1 ? "finding" : "findings"}`}</span>
-        {!embedded && <Link href="/inbox" className="site-action site-action-dark focus-ring">Open Team Inbox</Link>}
-      </div>
       <div className="projects-table-scroll">
         <table className="projects-table">
           <caption className="sr-only">Submitted findings across your authorized programs</caption>

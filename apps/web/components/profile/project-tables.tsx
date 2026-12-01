@@ -1,8 +1,10 @@
 "use client";
 
-import { useEffect, useState, type KeyboardEvent } from "react";
+import { Fragment, useEffect, useState, type KeyboardEvent } from "react";
 import Link from "next/link";
-import { ArrowRight, Plus } from "lucide-react";
+import { ChevronDown, Plus } from "lucide-react";
+import { IconButton } from "@/components/ui/icon-button";
+import { SavedPrograms } from "@/components/journeys/saved-programs";
 
 type Project = {
   id: string;
@@ -32,6 +34,7 @@ export function ProjectTables({ embedded = false, unavailable = false }: { embed
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [refresh, setRefresh] = useState(0);
+  const [expandedId, setExpandedId] = useState<string | null>(null);
 
   useEffect(() => {
     if (unavailable) return;
@@ -69,6 +72,7 @@ export function ProjectTables({ embedded = false, unavailable = false }: { embed
     const next = event.key === "Home" ? "owned" : event.key === "End" ? "invited"
       : tab === "owned" ? "invited" : "owned";
     setTab(next);
+    setExpandedId(null);
     document.getElementById(`${next}-projects-tab`)?.focus();
   }
 
@@ -79,22 +83,34 @@ export function ProjectTables({ embedded = false, unavailable = false }: { embed
       {(["owned", "invited"] as const).map(value => <button key={value} type="button"
         id={`${value}-projects-tab`} role="tab" aria-selected={tab === value}
         aria-controls={`${value}-projects-panel`} tabIndex={tab === value ? 0 : -1}
-        className="focus-ring" onKeyDown={switchWithKeyboard} onClick={() => setTab(value)}>
+        className="focus-ring" onKeyDown={switchWithKeyboard} onClick={() => { setTab(value); setExpandedId(null); }}>
         {value === "owned" ? "Owned" : "Invited"}</button>)}
     </div>
     <section id={`${tab}-projects-panel`} role="tabpanel" aria-labelledby={`${tab}-projects-tab`}>
       <div className="projects-toolbar">
-        <span>{!unavailable && loading ? "Loading projects…" : unavailable ? "Projects unavailable" : `${projects.length} ${projects.length === 1 ? "project" : "projects"}`}</span>
-        {tab === "owned" && <Link href="/teams/new" className="site-action site-action-dark focus-ring"><Plus size={16} aria-hidden="true" /> Create Program</Link>}
+        {tab === "owned" && <IconButton label="Create program" icon={Plus} href="/teams/new" tone="primary" />}
       </div>
       <div className="projects-table-scroll"><table className="projects-table">
         <caption className="sr-only">{tab === "owned" ? "Owned projects" : "Invited projects"}</caption>
-        <thead><tr><th scope="col">Project</th><th scope="col">Network</th><th scope="col">Visibility</th><th scope="col">Status</th><th scope="col">Verification</th><th scope="col"><span className="sr-only">Open</span></th></tr></thead>
-        <tbody>{projects.map(project => <tr key={project.id}>
-          <td><Link href={`/programs/${project.id}`} className="projects-name focus-ring">{project.name}</Link><small>Revision {project.sourceRevision.slice(0, 12)}</small></td>
-          <td>{project.chain}</td><td>{project.visibility}</td><td><span className="projects-status">{project.status}</span></td>
-          <td>{project.verification}</td><td><Link href={`/programs/${project.id}`} className="projects-open focus-ring" aria-label={`Open ${project.name}`}>Open <ArrowRight size={15} aria-hidden="true" /></Link></td>
-        </tr>)}</tbody>
+        <thead><tr><th scope="col">Project</th><th scope="col">Network</th><th scope="col">Visibility</th><th scope="col">Status</th><th scope="col">Verification</th><th scope="col"><span className="sr-only">Details</span></th></tr></thead>
+        <tbody>{projects.map(project => {
+          const open = expandedId === project.id;
+          return <Fragment key={project.id}>
+            <tr className={open ? "projects-row-open" : undefined}>
+              <td><Link href={`/programs/${project.id}`} className="projects-name focus-ring">{project.name}</Link><small>Revision {project.sourceRevision.slice(0, 12)}</small></td>
+              <td>{project.chain}</td><td>{project.visibility}</td><td><span className="projects-status">{project.status}</span></td>
+              <td>{project.verification}</td>
+              <td><button type="button" className="projects-open focus-ring" aria-expanded={open} aria-controls={`project-detail-${project.id}`}
+                aria-label={`${open ? "Collapse" : "Expand"} details for ${project.name}`} onClick={() => setExpandedId(open ? null : project.id)}>
+                {open ? "Hide" : "Details"} <ChevronDown size={15} aria-hidden="true" className={open ? "projects-chevron is-open" : "projects-chevron"} /></button></td>
+            </tr>
+            {open && <tr className="projects-detail-row"><td colSpan={6}>
+              <div id={`project-detail-${project.id}`} className="project-expanded" role="region" aria-label={`${project.name} details`}>
+                <SavedPrograms id={project.id} embedded />
+              </div>
+            </td></tr>}
+          </Fragment>;
+        })}</tbody>
       </table></div>
       {projects.length > 0 && <p className="projects-scroll-hint">Scroll right for status and verification details →</p>}
       {(unavailable || !loading) && projects.length === 0 && <div className="projects-empty">
