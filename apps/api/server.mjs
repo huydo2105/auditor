@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { Worker } from "node:worker_threads";
 import { DEMO_PROGRAM, fixtureRevisionMatches, publicProgram } from "./program.mjs";
 import { authorizeAgentRequest, lookupConcordiumAgent, pruneExpiredNonces } from "./agent-auth.mjs";
-import { createWalletAuthStore, formatClearSessionCookie, formatSessionCookie } from "./wallet-auth.mjs";
+import { checkConcordiumTestnet, createWalletAuthStore, formatClearSessionCookie, formatSessionCookie } from "./wallet-auth.mjs";
 import { createProgramStore } from "./program-store.mjs";
 import { createStateStore } from "./state-store.mjs";
 import { generateAgentSetup, validateAgentSetupInput } from "./agent-setup.mjs";
@@ -121,7 +121,7 @@ export function createApiServer({ token, teamToken, researcherToken, invitedRese
   trustProxy = process.env.AUDITOR_TRUST_PROXY === "true",
   generateSetup = generateAgentSetup, anchorService = createConcordiumAnchorService(),
   x402Cap = Number(process.env.VERIPOC_X402_CAP ?? DEFAULT_X402_CAP),
-  verifyPaymentOnChain = verifyConcordiumTestnetTx } = {}) {
+  verifyPaymentOnChain = verifyConcordiumTestnetTx, checkNetwork = checkConcordiumTestnet } = {}) {
   if (typeof token !== "string" || token.length < 32) throw new Error("AUDITOR_API_TOKEN must be at least 32 characters");
   const configured = [teamToken, researcherToken].filter(value => value !== undefined);
   if (configured.some(value => typeof value !== "string" || value.length < 32)
@@ -276,6 +276,14 @@ export function createApiServer({ token, teamToken, researcherToken, invitedRese
       return;
     }
     if (!path.startsWith("/v1/")) return json(res, 404, { error: "not found" });
+    if (req.method === "GET" && path === "/v1/network-status") {
+      try {
+        const fresh = await checkNetwork();
+        return json(res, fresh ? 200 : 503, { network: "Concordium Testnet", status: fresh ? "good" : "delayed" });
+      } catch {
+        return json(res, 503, { network: "Concordium Testnet", status: "delayed" });
+      }
+    }
     const isAuth = path.startsWith("/v1/auth/");
     if (isAuth) {
       const authKey = `${resolveClientIp(req, trustProxy)}:auth:${req.method === "POST" ? "write" : "read"}`;

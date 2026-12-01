@@ -101,6 +101,17 @@ export async function lookupConcordiumAccountInfo(account, {
   return client.getAccountInfo(address);
 }
 
+export async function checkConcordiumTestnet({
+  grpcUrl = process.env.CONCORDIUM_GRPC_URL || DEFAULT_GRPC_URL,
+  grpcPort = Number(process.env.CONCORDIUM_GRPC_PORT || DEFAULT_GRPC_PORT),
+  now = Date.now,
+} = {}) {
+  const client = new ConcordiumGRPCWebClient(grpcUrl, grpcPort, { timeout: 10_000 });
+  const block = await client.getBlockInfo();
+  const ageMs = now() - block.blockSlotTime.getTime();
+  return Number.isFinite(ageMs) && ageMs >= -30_000 && ageMs < 120_000;
+}
+
 export function equalSecret(a, b) {
   if (typeof a !== "string" || typeof b !== "string" || !a || !b) return false;
   return timingSafeEqual(Buffer.from(sha256(a)), Buffer.from(sha256(b)));

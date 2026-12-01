@@ -363,12 +363,13 @@ test("profile has projects and findings without exposing private programs to vis
   await page.route("**/v1/auth/me", route => route.fulfill({ status: 200, contentType: "application/json",
     body: JSON.stringify({ authenticated: false }) }));
   await page.goto("/profile/projects");
-  await expect(page.getByRole("navigation", { name: "Profile sections" }).getByRole("link")).toHaveCount(2);
+  await expect(page.getByRole("navigation", { name: "Profile sections" }).getByRole("link")).toHaveCount(3);
   await expect(page.getByRole("link", { name: "Projects", exact: true })).toHaveAttribute("aria-current", "page");
   await expect(page.getByRole("tab", { name: "Owned" })).toHaveAttribute("aria-selected", "true");
   await expect(page.getByRole("table", { name: "Owned projects" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Create Program" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Sign with Concordium" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Sign with Concordium" })).toHaveCount(0);
+  await expect(page.getByText("Sign in to view your owned projects.")).toBeVisible();
   await expect(page.getByText("My programs")).toHaveCount(0);
   await page.getByRole("tab", { name: "Invited" }).click();
   await expect(page.getByRole("table", { name: "Invited projects" })).toBeVisible();
@@ -378,7 +379,27 @@ test("profile has projects and findings without exposing private programs to vis
   await expect(page.getByRole("link", { name: "Findings", exact: true })).toHaveAttribute("aria-current", "page");
 });
 
-test("owner can sign into profile and revisit saved programs", async ({ page }) => {
+test("status chip reports backend and network independently", async ({ page }, testInfo) => {
+  await page.route("**/v1/auth/me", route => route.fulfill({ status: 200, contentType: "application/json",
+    body: JSON.stringify({ authenticated: false }) }));
+  await page.route("**/v1/network-status", route => route.fulfill({ status: 503, contentType: "application/json",
+    body: JSON.stringify({ network: "Concordium Testnet", status: "delayed" }) }));
+  await page.goto("/profile");
+  await expect(page.getByRole("navigation", { name: "Profile sections" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Profile" })).toBeVisible();
+  await expect(page.locator(".draft-preview")).toContainText("Concordium Testnet");
+  await expect(page.getByText("Sign in to view your account.")).toBeVisible();
+  const footer = page.getByRole("contentinfo");
+  await expect(footer.getByText("Independent research. Reproducible evidence.")).toBeVisible();
+  await expect(footer.getByRole("button", { name: "Service status: Systems delayed" })).toBeVisible();
+  await footer.getByRole("button", { name: /Service status/ }).click();
+  const details = page.getByRole("group", { name: "Service status details" });
+  await expect(details).toContainText(/Backend API\s*Good/);
+  await expect(details).toContainText(/Concordium Testnet\s*Delayed/);
+  await page.screenshot({ path: testInfo.outputPath("footer-service-status.png"), fullPage: true });
+});
+
+test("profile refreshes saved programs when the wallet session changes", async ({ page }) => {
   let signedIn = false;
   await page.addInitScript(() => {
     Object.defineProperty(window, "concordium", { value: {
@@ -406,7 +427,8 @@ test("owner can sign into profile and revisit saved programs", async ({ page }) 
       name: "Invited review", ownerAccount: "other-team", status: "active", visibility: "private",
       verification: "not-configured", sourceRevision: "b".repeat(40), chain: "evm-local" }] } : { error: "wallet session required" }) }));
   await page.goto("/profile/projects");
-  await page.getByRole("button", { name: "Sign with Concordium" }).click();
+  signedIn = true;
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent("auditor:session-changed", { detail: { authenticated: true, account: "mock-team-account" } })));
   await expect(page.getByRole("table", { name: "Owned projects" })).toContainText("Saved vault");
   await expect(page.getByRole("table", { name: "Owned projects" })).not.toContainText("Invited review");
   await expect(page.getByRole("link", { name: "Open Saved vault" })).toHaveAttribute("href", "/programs/11111111-1111-1111-1111-111111111111");
@@ -618,6 +640,7 @@ test("Concordium wallet connects and disconnects while the API is unavailable", 
   await walletButton.click();
   await expect(page.getByTestId("wallet-only-account")).toContainText(address.slice(0, 6));
   await expect(page.getByText("Wallet connected", { exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Inbox", exact: true })).toHaveAttribute("href", "/inbox");
   await expect(page.getByRole("button", { name: "Sign in to Auditor" })).toHaveCount(0);
   await page.getByRole("button", { name: "Disconnect wallet from this page" }).click();
   await expect(page.getByRole("button", { name: "Connect Concordium wallet" })).toBeVisible();
@@ -646,6 +669,13 @@ test("inbox follows wallet session changes without a local token", async ({ page
 
   await page.goto("/inbox");
   await expect(page.getByRole("button", { name: "Sign in with Concordium" })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Workspace views" }).getByRole("button")).toHaveCount(3);
+  await page.getByRole("button", { name: "My projects" }).click();
+  await expect(page.getByRole("heading", { name: "My projects" })).toBeVisible();
+  await expect(page.getByText("Sign in to view your owned projects.")).toBeVisible();
+  await page.getByRole("button", { name: "My findings" }).click();
+  await expect(page.getByRole("heading", { name: "My findings" })).toBeVisible();
+  await expect(page.getByText("Sign in to view your findings.")).toBeVisible();
   await expect(page.getByLabel("Local program token")).toHaveCount(0);
   expect(inboxRequests).toBe(0);
   await page.reload();
@@ -665,6 +695,29 @@ test("inbox follows wallet session changes without a local token", async ({ page
   await page.getByRole("menuitem", { name: "Sign out" }).click();
   await expect(page.getByRole("button", { name: "Sign in with Concordium" })).toBeVisible();
   await expect(page.getByTestId("inbox-actor-banner")).toHaveCount(0);
+});
+
+test("inbox keeps an empty workspace when the API is unavailable", async ({ page }, testInfo) => {
+  let inboxRequests = 0;
+  await page.route("**/v1/auth/me", route => route.fulfill({ status: 503, contentType: "application/json", body: "{}" }));
+  await page.route("**/v1/inbox", route => { inboxRequests++; return route.fulfill({ status: 503, body: "{}" }); });
+  await page.goto("/inbox");
+  await expect(page.getByRole("navigation", { name: "Workspace views" }).getByRole("button")).toHaveCount(3);
+  await expect(page.getByRole("region", { name: "Private notifications and submission timeline" })).toBeVisible();
+  await expect(page.getByRole("group", { name: "Filter inbox items" })).toBeVisible();
+  await expect(page.getByText("Private inbox data will appear when your session is available.")).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("inbox-api-unavailable.png"), fullPage: true });
+  await expect(page.getByText("Private inbox unavailable")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Retry session check" })).toHaveCount(0);
+  await page.getByRole("button", { name: "My projects" }).click();
+  await expect(page.getByRole("table", { name: "Owned projects" })).toBeVisible();
+  await expect(page.getByText("Sign in to view your owned projects.")).toBeVisible();
+  await page.getByRole("button", { name: "My findings" }).click();
+  await expect(page.getByRole("table", { name: "Submitted findings across your authorized programs" })).toBeVisible();
+  await expect(page.getByText("Sign in to view your findings.")).toBeVisible();
+  expect(inboxRequests).toBe(0);
+  await page.setViewportSize({ width: 320, height: 800 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 });
 
 test("private team inbox displays findings timeline, supports advisory notes, human triage, patch retest, and fits 320px", async ({ browser, baseURL }) => {

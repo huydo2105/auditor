@@ -78,6 +78,7 @@ test("same-origin proxy forwards Concordium wallet auth, session cookies, and CS
       return accountInfo;
     },
     execute: async () => ({ status: "tool_error", reason: "test executor" }),
+    checkNetwork: async () => true,
   };
   const server = createApiServer(serverOptions as unknown as Parameters<typeof createApiServer>[0]);
   await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
@@ -109,6 +110,9 @@ test("same-origin proxy forwards Concordium wallet auth, session cookies, and CS
     const meRes = await GET(new Request(`${origin}/v1/auth/me`, { headers: { cookie } }), context("auth", "me"));
     assert.equal(meRes.status, 200);
     assert.equal((await meRes.json()).account, address.address);
+    const networkRes = await GET(new Request(`${origin}/v1/network-status`), context("network-status"));
+    assert.equal(networkRes.status, 200);
+    assert.equal((await networkRes.json()).status, "good");
 
     const programRes = await POST(new Request(`${origin}/v1/programs`, { method: "POST",
       headers: { cookie, origin, "x-auditor-csrf": verified.csrfToken, "content-type": "application/json" },
