@@ -3,7 +3,6 @@
 import { useEffect, useState, type KeyboardEvent } from "react";
 import Link from "next/link";
 import { ArrowRight, Plus } from "lucide-react";
-import { ensureWalletSession } from "@/lib/wallet-session";
 
 type Project = {
   id: string;
@@ -25,21 +24,23 @@ async function readProjects(path: string, allowForbidden = false): Promise<Proje
   return body.programs;
 }
 
-export function ProjectTables({ embedded = false }: { embedded?: boolean } = {}) {
+export function ProjectTables({ embedded = false, unavailable = false }: { embedded?: boolean; unavailable?: boolean } = {}) {
   const [tab, setTab] = useState<Tab>("owned");
   const [owned, setOwned] = useState<Project[]>([]);
   const [invited, setInvited] = useState<Project[]>([]);
   const [signedOut, setSignedOut] = useState(false);
   const [loading, setLoading] = useState(true);
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [refresh, setRefresh] = useState(0);
 
   useEffect(() => {
+    if (unavailable) return;
     let active = true;
     async function load() {
       setLoading(true);
       setError("");
+      setOwned([]);
+      setInvited([]);
       try {
         const response = await fetch("/v1/auth/me", { credentials: "same-origin", cache: "no-store" });
         if (!response.ok) throw new Error("Projects could not be loaded. Try again.");
@@ -53,22 +54,14 @@ export function ProjectTables({ embedded = false }: { embedded?: boolean } = {})
         ]);
         if (active) { setOwned(mine); setInvited(invitations); setSignedOut(false); }
       } catch (cause) {
-        if (active) setError(cause instanceof Error ? cause.message : "Projects could not be loaded. Try again.");
+        if (active) { setOwned([]); setInvited([]); setError(cause instanceof Error ? cause.message : "Projects could not be loaded. Try again."); }
       } finally { if (active) setLoading(false); }
     }
     void load();
-    return () => { active = false; };
-  }, [refresh]);
-
-  async function signIn() {
-    setBusy(true);
-    setError("");
-    try {
-      await ensureWalletSession();
-      setRefresh(value => value + 1);
-    } catch (cause) { setError(cause instanceof Error ? cause.message : "Wallet sign-in failed."); }
-    finally { setBusy(false); }
-  }
+    window.addEventListener("auditor:session-changed", load);
+    window.addEventListener("focus", load);
+    return () => { active = false; window.removeEventListener("auditor:session-changed", load); window.removeEventListener("focus", load); };
+  }, [refresh, unavailable]);
 
   function switchWithKeyboard(event: KeyboardEvent<HTMLButtonElement>) {
     if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
@@ -79,7 +72,7 @@ export function ProjectTables({ embedded = false }: { embedded?: boolean } = {})
     document.getElementById(`${next}-projects-tab`)?.focus();
   }
 
-  const projects = tab === "owned" ? owned : invited;
+  const projects = unavailable ? [] : tab === "owned" ? owned : invited;
   return <div className="projects-view">
     {!embedded && <h2>Projects</h2>}
     <div className="projects-tabs" role="tablist" aria-label="Project access">
@@ -91,7 +84,7 @@ export function ProjectTables({ embedded = false }: { embedded?: boolean } = {})
     </div>
     <section id={`${tab}-projects-panel`} role="tabpanel" aria-labelledby={`${tab}-projects-tab`}>
       <div className="projects-toolbar">
-        <span>{loading ? "Loading projects…" : `${projects.length} ${projects.length === 1 ? "project" : "projects"}`}</span>
+        <span>{!unavailable && loading ? "Loading projects…" : unavailable ? "Projects unavailable" : `${projects.length} ${projects.length === 1 ? "project" : "projects"}`}</span>
         {tab === "owned" && <Link href="/teams/new" className="site-action site-action-dark focus-ring"><Plus size={16} aria-hidden="true" /> Create Program</Link>}
       </div>
       <div className="projects-table-scroll"><table className="projects-table">
@@ -104,11 +97,13 @@ export function ProjectTables({ embedded = false }: { embedded?: boolean } = {})
         </tr>)}</tbody>
       </table></div>
       {projects.length > 0 && <p className="projects-scroll-hint">Scroll right for status and verification details →</p>}
-      {!loading && projects.length === 0 && <div className="projects-empty">
+      {(unavailable || !loading) && projects.length === 0 && <div className="projects-empty">
+        {unavailable ? <p>Sign in to view your {tab} projects.</p> : <>
         {error && <p role="alert">{error}</p>}
-        {signedOut ? <button type="button" className="site-action focus-ring" disabled={busy} onClick={signIn}>{busy ? "Signing in…" : "Sign with Concordium"}</button>
+        {signedOut ? <p>Sign in to view your {tab} projects.</p>
           : error ? <button type="button" className="site-action focus-ring" onClick={() => setRefresh(value => value + 1)}>Retry</button>
             : <p>{tab === "owned" ? "No owned projects yet." : "No invitations yet."}</p>}
+        </>}
       </div>}
       {error && projects.length > 0 && <p role="alert" className="projects-error">{error}</p>}
     </section>

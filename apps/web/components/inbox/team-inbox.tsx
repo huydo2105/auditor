@@ -173,12 +173,17 @@ export function TeamInbox({ embedded = false }: { embedded?: boolean } = {}) {
       const json = await res.json().catch(() => ({}));
       if (currentRequest !== requestId.current) return;
       if (!res.ok) {
+        setData(null);
+        setSelectedSubId(null);
+        setCsrfToken("");
+        setWalletAccount("");
         if (res.status === 401) {
           setData(null);
           setCsrfToken("");
           setWalletAccount("");
           setAuthState("signed-out");
         } else {
+          setAuthState("error");
           setError(json.error || "Unable to load private inbox.");
         }
         return;
@@ -189,6 +194,9 @@ export function TeamInbox({ embedded = false }: { embedded?: boolean } = {}) {
     } catch {
       if (currentRequest === requestId.current) {
         setData(null);
+        setSelectedSubId(null);
+        setCsrfToken("");
+        setWalletAccount("");
         setAuthState(sessionVerified ? "signed-in" : "error");
         setError(sessionVerified ? "Unable to load private inbox. Please retry." : "Could not check your sign-in status. Please retry.");
       }
@@ -422,6 +430,12 @@ export function TeamInbox({ embedded = false }: { embedded?: boolean } = {}) {
     }
   }
 
+  const workspaceNav = <nav className="inbox-nav" aria-label="Workspace views">
+    <button type="button" className={`inbox-nav-link focus-ring${view === "inbox" ? " is-active" : ""}`} aria-current={view === "inbox" ? "page" : undefined} onClick={() => setView("inbox")}><Inbox size={15} aria-hidden="true" /> Inbox</button>
+    <button type="button" className={`inbox-nav-link focus-ring${view === "projects" ? " is-active" : ""}`} aria-current={view === "projects" ? "page" : undefined} onClick={() => setView("projects")}><FolderOpen size={15} aria-hidden="true" /> My projects</button>
+    <button type="button" className={`inbox-nav-link focus-ring${view === "findings" ? " is-active" : ""}`} aria-current={view === "findings" ? "page" : undefined} onClick={() => setView("findings")}><FileText size={15} aria-hidden="true" /> My findings</button>
+  </nav>;
+
   const inner = (
     <>
       <div className="inbox-top">
@@ -433,24 +447,30 @@ export function TeamInbox({ embedded = false }: { embedded?: boolean } = {}) {
         </button>}
       </div>
 
-      {!data && !loading && (
-        <section className="inbox-auth-card" aria-label="Authorize inbox access">
-          <h2>{authState === "signed-out" ? "Sign in to open your inbox" : "Private inbox unavailable"}</h2>
-          <p>{authState === "signed-out" ? "Sign in with your Concordium wallet to view your private findings and receipts." : "We could not confirm your session or load your inbox."}</p>
-          {authState === "signed-out" ? (
-            <button type="button" className="site-action site-action-dark focus-ring" disabled={signingIn} onClick={() => void signIn()}>
+      {!data && <div className={`inbox-layout${view === "inbox" ? " inbox-layout-filtered" : ""}`}>
+        <aside className="inbox-sidebar" aria-label="Workspace navigation">{workspaceNav}</aside>
+        {view === "projects" && <section className="inbox-main inbox-workspace-content" aria-label="My projects"><ProjectTables embedded unavailable /></section>}
+        {view === "findings" && <section className="inbox-main inbox-workspace-content" aria-label="My findings"><FindingsTable embedded unavailable /></section>}
+        {view === "inbox" && <section className="inbox-main" aria-label="Private notifications and submission timeline">
+          <div className="inbox-search-row"><div className="faq-search-wrap">
+            <Search size={16} aria-hidden="true" />
+            <input type="search" placeholder="Search findings, receipts, agent badges…" aria-label="Search notifications" disabled />
+          </div></div>
+          <div className="inbox-empty" role="status">
+            <p>{loading ? "Checking sign-in status…" : authState === "signed-out" ? "Sign in to view your private inbox." : "Private inbox data will appear when your session is available."}</p>
+            {!loading && authState === "signed-out" && <button type="button" className="site-action site-action-dark focus-ring" disabled={signingIn} onClick={() => void signIn()}>
               {signingIn ? "Signing in…" : "Sign in with Concordium"}
-            </button>
-          ) : (
-            <button type="button" className="site-action site-action-dark focus-ring" onClick={() => void loadInbox()}>
-              Retry session check
-            </button>
-          )}
-          {error && <p role="alert" className="verification-error rounded-lg p-3 text-sm mt-3" data-testid="inbox-error">{error}</p>}
-        </section>
-      )}
-
-      {!data && loading && <p role="status">Checking sign-in status…</p>}
+            </button>}
+          </div>
+        </section>}
+        {view === "inbox" && <aside className="inbox-filter-sidebar" aria-label="Inbox filters">
+          <div className="inbox-filters" role="group" aria-label="Filter inbox items">
+            <span className="inbox-filters-heading">Filters</span>
+            {FILTERS.map(f => <button key={f.id} type="button" className={`inbox-filter-btn focus-ring${category === f.id ? " is-active" : ""}`}
+              aria-pressed={category === f.id} onClick={() => setCategory(f.id)}><span>{f.label}</span><span className="inbox-count">–</span></button>)}
+          </div>
+        </aside>}
+      </div>}
 
       {data && (
         <div className={`inbox-layout${view === "inbox" ? " inbox-layout-filtered" : ""}`}>
@@ -463,11 +483,7 @@ export function TeamInbox({ embedded = false }: { embedded?: boolean } = {}) {
               </div>
             </div>
 
-            <nav className="inbox-nav" aria-label="Workspace views">
-              <button type="button" className={`inbox-nav-link focus-ring${view === "inbox" ? " is-active" : ""}`} aria-current={view === "inbox" ? "page" : undefined} onClick={() => setView("inbox")}><Inbox size={15} aria-hidden="true" /> Inbox</button>
-              <button type="button" className={`inbox-nav-link focus-ring${view === "projects" ? " is-active" : ""}`} aria-current={view === "projects" ? "page" : undefined} onClick={() => setView("projects")}><FolderOpen size={15} aria-hidden="true" /> My projects</button>
-              <button type="button" className={`inbox-nav-link focus-ring${view === "findings" ? " is-active" : ""}`} aria-current={view === "findings" ? "page" : undefined} onClick={() => setView("findings")}><FileText size={15} aria-hidden="true" /> My findings</button>
-            </nav>
+            {workspaceNav}
 
           </aside>
 

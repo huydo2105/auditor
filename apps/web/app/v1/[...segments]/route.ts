@@ -8,6 +8,7 @@ const error = (status: number, message: string) => Response.json({ error: messag
 async function forward(request: Request, context: Context, method: "GET" | "POST") {
   const { segments } = await context.params;
   const path = method === "POST" && segments.length === 1 && segments[0] === "verify-poc" ? "/v1/verify-poc"
+    : method === "GET" && segments.length === 1 && segments[0] === "network-status" ? "/v1/network-status"
     : method === "GET" && segments.length === 2 && segments[0] === "jobs" && jobId.test(segments[1]) ? `/v1/jobs/${segments[1]}`
     : segments[0] === "auth" && (
       (method === "GET" && segments.length === 2 && segments[1] === "me")

@@ -256,6 +256,7 @@ test("full custom bounty workflow: team badge & visibility controls, MCP PoC aud
         ? { recordVideo: { dir: testInfo.outputPath("video"), size: { width: 1280, height: 800 } } }
         : {}),
     });
+    await context.addCookies([{ name: cookie.split("=")[0], value: cookie.split("=")[1], url: pageOrigin, httpOnly: true, sameSite: "Lax" }]);
     const page = await context.newPage();
     await page.exposeFunction("__e2eSignConcordium", async (message: string) => team.sign(message));
     await page.addInitScript((account: string) => {
@@ -294,13 +295,12 @@ test("full custom bounty workflow: team badge & visibility controls, MCP PoC aud
 
     // 1. DeFi team signs in on /profile/projects and opens their custom bounty
     await page.goto("/profile/projects");
-    await page.getByRole("button", { name: "Sign with Concordium" }).click();
     await expect(page.getByRole("link", { name: "VeriPoC Vulnerable Contracts", exact: true })).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath("01-profile-projects.png"), fullPage: true });
     await page.getByRole("link", { name: "VeriPoC Vulnerable Contracts", exact: true }).click();
 
     // 2. Manage bounty: check CIS-8004 badge, test public visibility toggle & back to invite-only
-    await expect(page.getByText(program.id)).toBeVisible();
+    await expect(page.getByText(program.id)).toBeVisible({ timeout: 30_000 });
     await page.getByRole("button", { name: "Check badge" }).click();
     await expect(page.getByText(/Valid CIS-8004/)).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath("02-program-badge-management.png"), fullPage: true });

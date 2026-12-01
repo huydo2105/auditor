@@ -158,6 +158,20 @@ test("valid Concordium wallet login sets secure HttpOnly cookie, enforces server
   }
 });
 
+test("network status reports the actual probe result without requiring login", async () => {
+  let healthy = true;
+  const { base, close } = await startServer({ checkNetwork: async () => healthy });
+  try {
+    const good = await fetch(`${base}/v1/network-status`);
+    assert.equal(good.status, 200);
+    assert.equal((await good.json()).status, "good");
+    healthy = false;
+    const delayed = await fetch(`${base}/v1/network-status`);
+    assert.equal(delayed.status, 503);
+    assert.equal((await delayed.json()).status, "delayed");
+  } finally { await close(); }
+});
+
 test("wrong account, nonce replay, expired challenge, forged signature, and disallowed origin are denied", async () => {
   let clock = 1_760_000_000_000;
   const { base, close } = await startServer({ now: () => clock });

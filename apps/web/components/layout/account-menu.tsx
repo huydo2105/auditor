@@ -34,12 +34,14 @@ export function AccountMenu() {
 
   useEffect(() => {
     let active = true;
-    fetch("/v1/auth/me", { credentials: "same-origin", cache: "no-store" })
+    const refreshSession = () => { fetch("/v1/auth/me", { credentials: "same-origin", cache: "no-store" })
       .then(res => (res.ok ? res.json() : null))
       .then(data => {
-        if (active && data?.authenticated && typeof data.account === "string") setSession(data);
+        if (active) setSession(data?.authenticated && typeof data.account === "string" ? data : null);
       })
-      .catch(() => {});
+      .catch(() => { if (active) setSession(null); }); };
+    refreshSession();
+    window.addEventListener("focus", refreshSession);
 
     let cleanupWallet: (() => void) | undefined;
     import("@concordium/browser-wallet-api-helpers")
@@ -82,6 +84,7 @@ export function AccountMenu() {
 
     return () => {
       active = false;
+      window.removeEventListener("focus", refreshSession);
       cleanupWallet?.();
       window.removeEventListener("auditor:session-changed", onSessionChanged);
     };
@@ -199,6 +202,7 @@ export function AccountMenu() {
               </div>
               <div className="account-dropdown-links">
                 <Link href="/profile" className="account-dropdown-item focus-ring" onClick={() => setMenuOpen(false)}><UserRound size={15} aria-hidden="true" /><span>Profile</span></Link>
+                <Link href="/inbox" className="account-dropdown-item focus-ring" onClick={() => setMenuOpen(false)}><Inbox size={15} aria-hidden="true" /><span>Inbox</span></Link>
                 <button type="button" className="account-dropdown-item focus-ring" aria-label="Disconnect wallet from this page" onClick={() => {
                   setWalletAccount(null);
                   setMenuOpen(false);
