@@ -155,7 +155,7 @@ export function ReportWizard({ unlockAllSteps = false }: { unlockAllSteps?: bool
       await navigator.clipboard.writeText(text);
       setCopyStatus(success);
     } catch {
-      setCopyStatus("Clipboard unavailable. Select and copy the text shown.");
+      setCopyStatus("Clipboard unavailable. Select and copy the brief below.");
     }
   }
   const copyBrief = () => copyText(agentBrief, "Agent brief copied. Review it before sharing with your own agent.");
@@ -274,7 +274,7 @@ export function ReportWizard({ unlockAllSteps = false }: { unlockAllSteps?: bool
                   <Clipboard size={16} aria-hidden="true" /> Copy config
                 </button>
               </div>
-              <pre className="report-agent-brief">{mcpConfig}</pre>
+              <pre className="report-mcp-config">{mcpConfig}</pre>
               <p className="report-small-note">
                 Paste into Claude Code, Cursor or Codex MCP settings. The agent signs every request locally with its CIS-8 key; never paste that key into this website.
                 Then ask the agent to call <code>get_program_scope</code>, <code>submit_finding</code> and <code>verify_poc</code>, and use Step 3 to load its report.

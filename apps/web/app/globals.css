@@ -853,7 +853,7 @@ summary { cursor: pointer; }
 .report-agent-note span, .report-boundary p { margin-top: 4px; color: var(--muted); font-size: .86rem; line-height: 1.55; }
 .report-brief-header, .report-review-head { display: flex; align-items: center; justify-content: space-between; gap: 15px; margin-top: 28px; }
 .report-brief-header h3, .report-review-head h3 { margin: 0; }
-.report-agent-brief { max-height: 400px; overflow: auto; margin-top: 15px; padding: 20px; border: 1px solid var(--line); border-radius: 12px; background: var(--page); color: var(--ink); font-family: var(--font-geist-mono), monospace; font-size: .76rem; line-height: 1.65; white-space: pre-wrap; overflow-wrap: anywhere; }
+.report-agent-brief, .report-mcp-config { max-height: 400px; overflow: auto; margin-top: 15px; padding: 20px; border: 1px solid var(--line); border-radius: 12px; background: var(--page); color: var(--ink); font-family: var(--font-geist-mono), monospace; font-size: .76rem; line-height: 1.65; white-space: pre-wrap; overflow-wrap: anywhere; }
 .report-copy-status { min-height: 23px; margin: 8px 0 0 !important; color: var(--accent) !important; font-size: .82rem; }
 .report-small-note { margin: 10px 0 0 !important; font-size: .82rem; }
 .report-fields { display: grid; gap: 22px; }
