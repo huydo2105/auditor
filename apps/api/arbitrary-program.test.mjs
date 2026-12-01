@@ -7,6 +7,17 @@ import { createApiServer } from "./server.mjs";
 import { createAgentGatewayClient } from "../../packages/agent-gateway/client.mjs";
 import { createMcpHandler } from "../../packages/agent-gateway/mcp-server.mjs";
 import { EXPLOIT_ORACLE_MARKER } from "../../workers/sandbox/arbitrary-runner.mjs";
+import { verifyChain, verifySubmissionCommitment } from "../../packages/core/lifecycle-anchor.mjs";
+
+async function waitFor(check, { timeoutMs = 2000 } = {}) {
+  const started = Date.now();
+  for (;;) {
+    const value = await check();
+    if (value) return value;
+    if (Date.now() - started > timeoutMs) throw new Error("timed out waiting for condition");
+    await new Promise(resolve => setTimeout(resolve, 10));
+  }
+}
 
 const ORIGIN = "http://127.0.0.1:3000";
 const DOMAIN = "auditor.local";
@@ -379,7 +390,8 @@ test("dynamic team program rejects uninvited agents, commit mismatch, path trave
 test("unified team workflow: badge check, visibility toggle, /v1/inbox isolation, advisory note, triage, patch retest, anchor, and x402 settlement", async () => {
   const PATCHED_COMMIT = "f".repeat(40);
   const TX_HASH = "a".repeat(64);
-  const ANCHOR_TX = "c".repeat(64);
+  const sentPayloads = [];
+  const txFor = encoded => createHash("sha256").update(`tx:${encoded}`).digest("hex");
   const { apiOrigin, close } = await startArbitraryTestServer(
     async ({ programId, submissionId, sourceUrl, sourceRevision, pocFileName, pocSource, testContract }) => {
       const isPatched = sourceRevision === PATCHED_COMMIT;
@@ -407,14 +419,14 @@ test("unified team workflow: badge check, visibility toggle, /v1/inbox isolation
     },
     {
       anchorService: {
-        anchorReceipt: async ({ receiptSha256 }) => ({
-          anchored: true,
-          txHash: ANCHOR_TX,
-          network: "ccd:4221332d34e1694168c2a0c0b3fd0f27",
-          receiptSha256,
-          anchoredAt: "2026-11-29T00:00:00.000Z",
-          explorerUrl: `https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dhash=${ANCHOR_TX}`,
-        }),
+        isConfigured: () => true,
+        anchorReceipt: async () => { throw new Error("legacy v1 receipt anchoring must not be used for lifecycle jobs"); },
+        anchorRegisterData: async encoded => {
+          sentPayloads.push(encoded);
+          const txHash = txFor(encoded);
+          return { anchored: true, mode: "concordium-testnet", txHash, anchoredAt: "2026-12-01T00:00:00.000Z",
+            explorerUrl: `https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dhash=${txHash}` };
+        },
       },
       verifyPaymentOnChain: async txHash => ({ verified: txHash === TX_HASH }),
     },
@@ -424,6 +436,15 @@ test("unified team workflow: badge check, visibility toggle, /v1/inbox isolation
     const teamCreds = await loginWallet(apiOrigin, owner);
     const otherTeamCreds = await loginWallet(apiOrigin, otherOwner);
     const program = await createTeamArbitraryProgram(apiOrigin, teamCreds, { runLimit: 4 });
+    const getJson = async (path, creds) => (await fetch(`${apiOrigin}${path}`, { headers: { cookie: creds.cookie } })).json();
+    const scopeChain = await waitFor(async () => {
+      const body = await getJson(`/v1/programs/${program.id}/anchors`, teamCreds);
+      return body.scope?.[0]?.status === "anchored" ? body.scope : null;
+    });
+    assert.equal(scopeChain.length, 1);
+    assert.equal(JSON.parse(scopeChain[0].payload).k, "scope");
+    assert.equal(scopeChain[0].prev, null);
+    assert.equal(scopeChain[0].txHash, txFor(scopeChain[0].payload));
 
     // Owner checks invited Concordium agent badge via /v1/agents/:badge
     const checkRes = await fetch(`${apiOrigin}/v1/agents/${INVITED_BADGE}`, { headers: { cookie: teamCreds.cookie } });
@@ -473,14 +494,24 @@ test("unified team workflow: badge check, visibility toggle, /v1/inbox isolation
     const otherInbox = await (await fetch(`${apiOrigin}/v1/inbox`, { headers: { cookie: otherTeamCreds.cookie } })).json();
     assert.equal(otherInbox.submissions.length, 0);
 
-    // Anchor receipt on Concordium Testnet
+    // The receipt is anchored automatically as the next link of the finding chain.
+    const receiptStep = await waitFor(async () => {
+      const body = await getJson(`/v1/programs/${program.id}/submissions/${sub.id}/anchors`, teamCreds);
+      const step = body.finding?.find(entry => entry.subject === vulnJob.id);
+      return step?.status === "anchored" ? step : null;
+    });
+    assert.equal(JSON.parse(receiptStep.payload).k, "rcpt");
+    assert.equal(JSON.parse(receiptStep.payload).d, "2".repeat(64));
+    // A manual "anchor" click after auto-anchoring never sends a second transaction.
     const anchorRes = await fetch(`${apiOrigin}/v1/programs/${program.id}/jobs/${vulnJob.id}/anchor`, {
       method: "POST",
       headers: { origin: ORIGIN, cookie: teamCreds.cookie, "x-auditor-csrf": teamCreds.csrf, "content-type": "application/json", "idempotency-key": "anchor-custom-1" },
       body: JSON.stringify({}),
     });
-    assert.equal(anchorRes.status, 201);
-    assert.equal((await anchorRes.json()).anchor.txHash, ANCHOR_TX);
+    assert.equal(anchorRes.status, 409);
+    const jobAnchor = await getJson(`/v1/programs/${program.id}/jobs/${vulnJob.id}/anchor`, teamCreds);
+    assert.equal(jobAnchor.txHash, receiptStep.txHash);
+    assert.equal(jobAnchor.lifecycle, true);
 
     // Advisory note & manual human triage
     const noteRes = await fetch(`${apiOrigin}/v1/programs/${program.id}/submissions/${sub.id}/agent-note`, {
@@ -505,6 +536,32 @@ test("unified team workflow: badge check, visibility toggle, /v1/inbox isolation
     });
     assert.equal(retestRes.status, 202);
     await new Promise(resolve => setTimeout(resolve, 25));
+
+    // Full lifecycle chain: scope -> submission -> receipt -> triage -> retest, every step on-chain.
+    const chain = await waitFor(async () => {
+      const body = await getJson(`/v1/programs/${program.id}/submissions/${sub.id}/anchors`, teamCreds);
+      return body.finding?.length === 4 && body.finding.every(entry => entry.status === "anchored") ? body : null;
+    });
+    assert.deepEqual(chain.finding.map(entry => JSON.parse(entry.payload).k), ["sub", "rcpt", "triage", "retest"]);
+    assert.equal(chain.chainLinked, true);
+    assert.equal(chain.finding[0].prev, scopeChain[0].payloadSha256);
+    assert.deepEqual(verifyChain(chain.finding.map(entry => entry.payload), { genesisPrev: scopeChain[0].payloadSha256 }),
+      { valid: true, problems: [] });
+    for (const encoded of sentPayloads) {
+      assert.ok(Buffer.byteLength(encoded) <= 256);
+      assert.ok(!encoded.includes("ReentrancyVaultTest") && !encoded.includes(VALID_REPORT.title));
+    }
+    assert.equal(new Set(sentPayloads).size, sentPayloads.length, "each lifecycle step is sent exactly once");
+    // Commit-reveal: the private submission + salt recompute the anchored digest; tampering does not.
+    const material = { programId: program.id, targetRevision: sub.targetRevision, report: sub.report,
+      pocFileName: sub.pocFileName, pocSource: sub.pocSource, testContract: sub.testContract };
+    assert.equal(chain.commitment.digest, JSON.parse(chain.finding[0].payload).d);
+    assert.equal(verifySubmissionCommitment(material, chain.commitment.salt, chain.commitment.digest), true);
+    assert.equal(verifySubmissionCommitment({ ...material, pocSource: `${material.pocSource}// changed` },
+      chain.commitment.salt, chain.commitment.digest), false);
+    // Another team cannot read this finding's chain.
+    const foreign = await fetch(`${apiOrigin}/v1/programs/${program.id}/submissions/${sub.id}/anchors`, { headers: { cookie: otherTeamCreds.cookie } });
+    assert.equal(foreign.status, 404);
 
     // x402 challenge (402) then Testnet tx settlement (200) + replay guard (409)
     const challengeRes = await fetch(`${apiOrigin}/v1/programs/${program.id}/submissions/${sub.id}/settle`, {
@@ -540,6 +597,37 @@ test("unified team workflow: badge check, visibility toggle, /v1/inbox isolation
       body: JSON.stringify({ amount: 25 }),
     });
     assert.equal(dupRes.status, 409);
+  } finally {
+    await close();
+  }
+});
+
+test("lifecycle anchoring without a configured Concordium signer records no fake transaction and retry returns 503", async () => {
+  let legacyCalls = 0;
+  const { apiOrigin, close } = await startArbitraryTestServer(undefined, {
+    anchorService: {
+      isConfigured: () => false,
+      anchorReceipt: async () => { legacyCalls++; return { anchored: false, mode: "unconfigured" }; },
+      anchorRegisterData: async () => ({ anchored: false, mode: "unconfigured", reason: "signer not configured" }),
+    },
+  });
+  try {
+    const teamCreds = await loginWallet(apiOrigin, owner);
+    const program = await createTeamArbitraryProgram(apiOrigin, teamCreds);
+    const scope = await waitFor(async () => {
+      const body = await (await fetch(`${apiOrigin}/v1/programs/${program.id}/anchors`, { headers: { cookie: teamCreds.cookie } })).json();
+      return body.scope?.[0]?.status === "unconfigured" ? body.scope : null;
+    });
+    assert.equal(scope[0].txHash, null);
+    assert.equal(scope[0].explorerUrl, null);
+    const retry = await fetch(`${apiOrigin}/v1/programs/${program.id}/anchors/retry`, {
+      method: "POST",
+      headers: { origin: ORIGIN, cookie: teamCreds.cookie, "x-auditor-csrf": teamCreds.csrf, "content-type": "application/json" },
+      body: "{}",
+    });
+    assert.equal(retry.status, 503);
+    assert.equal((await retry.json()).anchored, false);
+    assert.equal(legacyCalls, 0);
   } finally {
     await close();
   }

@@ -599,7 +599,7 @@ test("Demo Vault wizard runs invited researcher verification and shows private e
   }
 });
 
-test("Concordium wallet connects and disconnects while the API is unavailable", async ({ page }) => {
+test("Concordium sign-in fails honestly when the wallet or API is unavailable", async ({ page }) => {
   const authPosts: string[] = [];
   await page.route("**/v1/auth/**", route => {
     if (route.request().method() === "POST") authPosts.push(new URL(route.request().url()).pathname);
@@ -626,25 +626,63 @@ test("Concordium wallet connects and disconnects while the API is unavailable", 
     (window as unknown as Record<string, unknown>).concordium = {
       requestAccounts: async () => [account],
       connect: async () => account,
+      signMessage: async () => ({ "0": { "0": "00" } }),
     };
   }, address);
 
   await page.reload();
   await page.getByRole("button", { name: "Connect Concordium wallet" }).click();
-  const walletButton = page.getByRole("button", { name: /Connected wallet/ });
-  await expect(walletButton).toBeVisible();
-  expect(authPosts).toEqual([]);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
-  await expect(page.getByRole("link", { name: "Program inbox" })).toHaveCount(0);
-
-  await walletButton.click();
-  await expect(page.getByTestId("wallet-only-account")).toContainText(address.slice(0, 6));
-  await expect(page.getByText("Wallet connected", { exact: true })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Inbox", exact: true })).toHaveAttribute("href", "/inbox");
-  await expect(page.getByRole("button", { name: "Sign in to Auditor" })).toHaveCount(0);
-  await page.getByRole("button", { name: "Disconnect wallet from this page" }).click();
+  // One click attempts the full sign-in; with the API down it fails honestly and no wallet-only state is shown.
+  await expect(page.getByTestId("wallet-auth-error")).toContainText("verification API is unavailable");
+  expect(authPosts).toEqual(["/v1/auth/concordium/challenge"]);
   await expect(page.getByRole("button", { name: "Connect Concordium wallet" })).toBeVisible();
-  expect(authPosts).toEqual([]);
+  await expect(page.getByRole("button", { name: /Account menu for/ })).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+});
+
+test("one Connect Concordium click connects the wallet and signs in once", async ({ page }) => {
+  const address = AccountAddress.fromBuffer(new Uint8Array(32).fill(0x56).buffer).address;
+  let signedIn = false;
+  const authPosts: string[] = [];
+  await page.addInitScript((account: string) => {
+    const calls = { requestAccounts: 0, signMessage: 0 };
+    (window as unknown as Record<string, unknown>).__walletCalls = calls;
+    (window as unknown as Record<string, unknown>).concordium = {
+      requestAccounts: async () => { calls.requestAccounts++; return [account]; },
+      signMessage: async () => { calls.signMessage++; return { "0": { "0": "00" } }; },
+    };
+  }, address);
+  await page.route("**/v1/auth/**", route => {
+    const path = new URL(route.request().url()).pathname;
+    if (route.request().method() === "POST") authPosts.push(path);
+    if (path === "/v1/auth/concordium/challenge") return route.fulfill({ status: 200, contentType: "application/json",
+      body: JSON.stringify({ challengeId: "c1", message: "Sign in to Auditor" }) });
+    if (path === "/v1/auth/concordium/verify") {
+      signedIn = true;
+      return route.fulfill({ status: 200, contentType: "application/json",
+        body: JSON.stringify({ authenticated: true, account: address, csrfToken: "csrf-1" }) });
+    }
+    return route.fulfill({ status: 200, contentType: "application/json",
+      body: JSON.stringify(signedIn ? { authenticated: true, account: address, csrfToken: "csrf-1" } : { authenticated: false }) });
+  });
+
+  await page.goto("/");
+  await page.getByRole("button", { name: "Connect Concordium wallet and sign in" }).click();
+  await page.getByRole("button", { name: /Account menu for/ }).click();
+  await expect(page.getByTestId("connected-account")).toContainText(address.slice(0, 6));
+  expect(authPosts).toEqual(["/v1/auth/concordium/challenge", "/v1/auth/concordium/verify"]);
+  expect(await page.evaluate(() => (window as unknown as { __walletCalls: unknown }).__walletCalls))
+    .toEqual({ requestAccounts: 1, signMessage: 1 });
+
+  // A later protected page reuses the session instead of prompting the wallet again.
+  await page.route("**/v1/inbox", route => route.fulfill({ status: 200, contentType: "application/json",
+    body: JSON.stringify({ actor: { id: address, role: "team" }, counts: { all: 0, new_finding: 0, status_change: 0, payment: 0, badge: 0 },
+      items: [], submissions: [] }) }));
+  const inboxLoaded = page.waitForResponse("**/v1/inbox");
+  await page.goto("/inbox");
+  await inboxLoaded;
+  await expect(page.getByRole("button", { name: "Sign in with Concordium" })).toHaveCount(0);
+  expect(authPosts).toEqual(["/v1/auth/concordium/challenge", "/v1/auth/concordium/verify"]);
 });
 
 test("inbox follows wallet session changes without a local token", async ({ page }) => {
