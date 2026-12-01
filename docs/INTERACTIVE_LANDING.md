@@ -23,10 +23,10 @@
 5. **Short final CTA:** "See the verified result" -> `/verify`, no sales funnel, wallet prompt or sign-up wall.
 
 ## Animation choreography
-- **On scroll:** section titles reveal with <= 16px translateY and opacity over 250–450ms; stagger role cards <=80ms if necessary. Keep body paragraphs visible by default for reduced-motion/no-JS.
+- **On scroll:** sections reveal with an **opacity-only** fade of <= 300ms (no translate/scale; updated 2026-12-02 for no-slop-ui, see `.claude/skills/no-slop-ui/SOURCE.md`); no staggered cascades. Keep body paragraphs visible by default for reduced-motion/no-JS.
 - **Sticky storyboard:** right preview stays sticky on desktop during three left stages; active stage changes with scroll progress or accessible click. On mobile, put the step buttons above the active panel and remove sticky.
 - **Connector animation:** draw a single SVG connection path from owner -> agent -> verifier when stage changes, 300–450ms; static line for reduced-motion.
-- **Role-card hover:** 2px translateY and gentle border-color transition; focus-visible ring.
+- **Role-card hover:** border-color change only (no translate); focus-visible ring.
 - **Header:** lightweight translucency/border state after first section, never intrusive disappearing nav.
 - **Evidence reveal:** when the `Verify` illustrative stage enters, a compact verdict panel appears; no terminal-code rain, particle effect, excessive parallax, loading timers, fake scan progress or autoplay financial counters.
 - **Route transition:** <= 180ms opacity for non-critical page navigation only; no delayed job status or blocked form.

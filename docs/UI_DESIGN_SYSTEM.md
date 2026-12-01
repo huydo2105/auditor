@@ -56,7 +56,7 @@ All foreground/background pairs need tested WCAG AA contrast; don't use muted lo
 - Each card contains one recognizable icon, headline, one-sentence description, one clear next-step label; full card clickable with visible keyboard focus.
 - Top navigation: logo + How it works + For teams + For researchers. Avoid 5+ CTA buttons.
 - Sequence below hero: **Authorize → Investigate → Verify**. Explain “not a full automated audit.”
-- Purposeful animation is now **explicitly requested**: keep hover 150–200ms, reveal/stage transitions 250–450ms, and scroll-linked progress only where it teaches the flow. Respect reduced-motion and never hijack scrolling. See `docs/INTERACTIVE_LANDING.md`.
+- Purposeful animation is now **explicitly requested**: keep hover 100–200ms colour/border only, reveal/stage transitions opacity-only and <= 300ms (no-slop-ui, adopted 2026-12-02), and scroll-linked progress only where it teaches the flow. Respect reduced-motion and never hijack scrolling. See `docs/INTERACTIVE_LANDING.md`.
 - Use short, outcome-oriented button labels; show state plainly (`Demo only`, `Running`, `Reproduced`, `Not reproduced`, `Inconclusive`, `Error`).
 - All nonfunctional controls: **remove** or clearly label `Coming later`; never present mock backend behaviors as production.
 - Screenreader headings, skip link, focus rings, semantic navigation and error summaries.
