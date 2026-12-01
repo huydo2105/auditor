@@ -270,10 +270,13 @@ summary { cursor: pointer; }
 .landing-secondary:hover { text-decoration: underline; }
 
 .site-footer-wrap { margin-top: auto; border-top: 1px solid var(--line); background: var(--surface); }
-.footer-grid { display: grid; grid-template-columns: minmax(240px, 1.7fr) repeat(3, minmax(130px, 1fr)); gap: clamp(28px, 5vw, 80px); padding-block: 84px 100px; }
+.footer-grid { display: grid; grid-template-columns: minmax(240px, 1.7fr) repeat(3, minmax(130px, 1fr)); gap: clamp(28px, 5vw, 80px); padding-block: 84px 56px; }
 .footer-logo { display: inline-flex; align-items: center; gap: 10px; color: var(--ink); font-family: Georgia, "Times New Roman", serif; font-size: 1.8rem; font-weight: 700; text-decoration: none; }
 .footer-brand > p { margin-top: 20px; color: var(--muted); font-size: .93rem; }
-.footer-service-status { margin-top: 16px; }
+.footer-bottom-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px 24px; padding-block: 20px 28px; border-top: 1px solid var(--line); }
+.footer-bottom-right { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 10px 16px; color: var(--muted); font-size: .8rem; }
+.footer-concordium-badge { display: inline-flex; align-items: center; gap: 6px; min-height: 30px; padding: 4px 10px; border: 1px solid var(--line); border-radius: 999px; color: var(--ink); font-weight: 650; }
+.footer-concordium-badge svg { color: var(--accent); }
 .footer-brand .footer-status { display: flex; align-items: center; gap: 9px; margin-top: 65px; }
 .footer-status span { flex: none; width: 8px; height: 8px; border-radius: 50%; background: #248869; }
 .footer-column { display: flex; flex-direction: column; align-items: flex-start; gap: 17px; }
@@ -850,7 +853,7 @@ summary { cursor: pointer; }
 .report-agent-note span, .report-boundary p { margin-top: 4px; color: var(--muted); font-size: .86rem; line-height: 1.55; }
 .report-brief-header, .report-review-head { display: flex; align-items: center; justify-content: space-between; gap: 15px; margin-top: 28px; }
 .report-brief-header h3, .report-review-head h3 { margin: 0; }
-.report-agent-brief { max-height: 400px; overflow: auto; margin-top: 15px; padding: 20px; border: 1px solid var(--line); border-radius: 12px; background: var(--page); color: var(--ink); font-family: var(--font-geist-mono), monospace; font-size: .76rem; line-height: 1.65; white-space: pre-wrap; overflow-wrap: anywhere; }
+.report-agent-brief, .report-mcp-config { max-height: 400px; overflow: auto; margin-top: 15px; padding: 20px; border: 1px solid var(--line); border-radius: 12px; background: var(--page); color: var(--ink); font-family: var(--font-geist-mono), monospace; font-size: .76rem; line-height: 1.65; white-space: pre-wrap; overflow-wrap: anywhere; }
 .report-copy-status { min-height: 23px; margin: 8px 0 0 !important; color: var(--accent) !important; font-size: .82rem; }
 .report-small-note { margin: 10px 0 0 !important; font-size: .82rem; }
 .report-fields { display: grid; gap: 22px; }

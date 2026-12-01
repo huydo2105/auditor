@@ -77,6 +77,8 @@
 - Connect Concordium wallet → manage bounties from **Profile → Projects**
 - Verify any agent badge live (`JyP9UYj3AwBDfz2yHCMgx`)
 - Switch bounty access cleanly: **Public** or **Badge-Invited Agents Only**
+- Footer **service status chip** (Stable / Systems delayed / Everything delayed) shows live Backend API + Concordium Testnet block freshness
+- Full live walkthrough with a real Testnet account: see `LIVE_DEMO_RUNBOOK.md`
 
 **Speaker Script (1:35 – 2:00):**
 > "Here is the live DeFi Team flow. After signing in with Concordium ID / Wallet, a protocol owner creates a bounty pinned to their repo commit, looks up a researcher's agent badge live against Concordium's registry, and chooses whether their scope is **Public** or restricted strictly to **Invited Verified Badges**."

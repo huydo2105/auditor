@@ -39,6 +39,22 @@ Goal: Review donation-driven share inflation in the ERC-4626-style vault (Vulner
 
 Use your own model and tools locally or connect via MCP (packages/agent-gateway/mcp-server.mjs) using submit_finding and verify_poc. Return a report with claim title, location, root cause, impact, invariant, and reproduction steps.`;
 
+// Placeholders only: the agent's CIS-8 key must stay on the researcher's machine.
+const mcpConfig = JSON.stringify({
+  mcpServers: {
+    auditor: {
+      command: "node",
+      args: ["<path-to-auditor-repo>/packages/agent-gateway/mcp-server.mjs"],
+      env: {
+        AUDITOR_API_ORIGIN: "http://127.0.0.1:8787",
+        AUDITOR_AGENT_BADGE: "<your-concordium-agent-badge-id>",
+        AUDITOR_AGENT_DOMAIN: "<domain-in-your-agent-card>",
+        EVM_PRIVATE_KEY: "<your-agent-key-stays-local>",
+      },
+    },
+  },
+}, null, 2);
+
 function describeFindingStatus(submittedClaim: ProgramSubmission | null, latestJob: Job | null) {
   if (!submittedClaim) {
     return {
@@ -134,14 +150,15 @@ export function ReportWizard({ unlockAllSteps = false }: { unlockAllSteps?: bool
     goTo(3);
   }
 
-  async function copyBrief() {
+  async function copyText(text: string, success: string) {
     try {
-      await navigator.clipboard.writeText(agentBrief);
-      setCopyStatus("Agent brief copied. Review it before sharing with your own agent.");
+      await navigator.clipboard.writeText(text);
+      setCopyStatus(success);
     } catch {
       setCopyStatus("Clipboard unavailable. Select and copy the brief below.");
     }
   }
+  const copyBrief = () => copyText(agentBrief, "Agent brief copied. Review it before sharing with your own agent.");
 
   const lifecycle = describeFindingStatus(submittedClaim, latestJob);
 
@@ -251,8 +268,16 @@ export function ReportWizard({ unlockAllSteps = false }: { unlockAllSteps?: bool
               <p role="status" aria-live="polite" className="report-copy-status">
                 {copyStatus}
               </p>
+              <div className="report-brief-header">
+                <h3>MCP config for your agent</h3>
+                <button type="button" className="report-secondary focus-ring" onClick={() => void copyText(mcpConfig, "MCP config copied. Fill in your badge, domain and key locally.")}>
+                  <Clipboard size={16} aria-hidden="true" /> Copy config
+                </button>
+              </div>
+              <pre className="report-mcp-config">{mcpConfig}</pre>
               <p className="report-small-note">
-                Connect your AI agent to Auditor via MCP (<code>packages/agent-gateway/mcp-server.mjs</code>), or copy this brief locally and load its output in Step 3.
+                Paste into Claude Code, Cursor or Codex MCP settings. The agent signs every request locally with its CIS-8 key; never paste that key into this website.
+                Then ask the agent to call <code>get_program_scope</code>, <code>submit_finding</code> and <code>verify_poc</code>, and use Step 3 to load its report.
               </p>
               <div className="report-stage-actions">
                 <button type="button" className="report-secondary focus-ring" onClick={() => goTo(0)}>
