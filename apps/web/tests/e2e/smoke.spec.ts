@@ -391,6 +391,7 @@ test("status chip reports backend and network independently", async ({ page }, t
   await expect(page.getByText("Sign in to view your account.")).toBeVisible();
   const footer = page.getByRole("contentinfo");
   await expect(footer.getByText("Independent research. Reproducible evidence.")).toBeVisible();
+  await expect(footer.getByRole("button", { name: "Service status: Systems delayed" })).toBeVisible();
   await footer.getByRole("button", { name: /Service status/ }).click();
   const details = page.getByRole("group", { name: "Service status details" });
   await expect(details).toContainText(/Backend API\s*Good/);
