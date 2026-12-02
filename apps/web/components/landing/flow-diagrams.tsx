@@ -38,7 +38,7 @@ export function FlowDiagrams() {
   }
 
   return (
-    <section className="story-section flow-diagrams-section" aria-labelledby="flow-diagrams-heading">
+    <section className="flow-diagrams-section" aria-labelledby="flow-diagrams-heading">
       <div className="site-shell">
         <div className="flow-diagrams-head">
           <div>
