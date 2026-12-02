@@ -6,6 +6,7 @@ import { ProjectTables } from "@/components/profile/project-tables";
 import { FindingsTable } from "@/components/profile/findings-table";
 import { ensureWalletSession } from "@/lib/wallet-session";
 import { CommitmentCoSign, type ResearcherSignature } from "@/components/inbox/commitment-cosign";
+import { LifecycleTimeline } from "@/components/inbox/lifecycle-timeline";
 
 type FilterCategory = "all" | "new_finding" | "status_change" | "payment" | "badge";
 type WorkspaceView = "inbox" | "projects" | "findings";
@@ -555,6 +556,10 @@ export function TeamInbox({ embedded = false }: { embedded?: boolean } = {}) {
                     <div><dt>Reproduction</dt><dd>{activeSubmission.report.reproduction}</dd></div>
                   </dl>
                 )}
+
+                {activeSubmission.programId !== "demo-vault" && <LifecycleTimeline key={activeSubmission.id}
+                  programId={activeSubmission.programId} submissionId={activeSubmission.id} canManage={canManageActive}
+                  csrfToken={csrfToken} researcherSignatureTx={activeSubmission.researcherSignature?.txHash ?? null} />}
 
                 <ol className="inbox-timeline" aria-label="Verification lifecycle steps">
                   <li className="timeline-step">

@@ -1044,3 +1044,28 @@ html { scroll-padding-top: 96px; }
 .cosign .site-action { justify-self: start; min-height: 38px; font-size: .84rem; }
 .cosign-ok { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; color: var(--accent); font-size: .86rem; }
 .cosign-pending { color: var(--muted, inherit); font-size: .84rem; }
+
+/* Issue #72: Concordium lifecycle timeline */
+.lifecycle { display: grid; gap: 12px; margin: 18px 0; padding: 18px; border: 1px solid var(--line); border-radius: 12px; }
+.lifecycle-head { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; }
+.lifecycle-head h3 { margin: 0; font-size: 1rem; }
+.lifecycle-link { display: inline-flex; gap: 6px; align-items: center; font-size: .82rem; font-weight: 650; }
+.lifecycle-link.is-ok { color: var(--accent); }
+.lifecycle-link.is-broken { color: #b42318; }
+.lifecycle-steps { list-style: none; margin: 0; padding: 0; display: grid; }
+.lifecycle-step { position: relative; display: grid; grid-template-columns: 24px 1fr; gap: 12px; padding-bottom: 16px; }
+.lifecycle-step:not(:last-child)::before { content: ""; position: absolute; left: 8.5px; top: 22px; bottom: 0; width: 1px; background: var(--line); }
+.lifecycle-icon { margin-top: 2px; }
+.lifecycle-step.is-anchored .lifecycle-icon { color: var(--accent); }
+.lifecycle-step.is-failed .lifecycle-icon, .lifecycle-step.is-unconfigured .lifecycle-icon { color: #b42318; }
+.lifecycle-step.is-future { opacity: .55; }
+.lifecycle-body p { margin: 2px 0 0; font-size: .86rem; }
+.lifecycle-title { display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; justify-content: space-between; }
+.lifecycle-title time { font-size: .78rem; color: var(--muted, inherit); }
+.lifecycle-status { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-weight: 650; }
+.lifecycle-status a { display: inline-flex; gap: 4px; align-items: center; font-family: var(--font-mono, monospace); font-weight: 500; }
+.lifecycle-cosign { color: var(--accent); }
+.lifecycle-digest { opacity: .7; font-size: .78rem !important; }
+.lifecycle .site-action { justify-self: start; min-height: 38px; font-size: .84rem; }
+@media (prefers-reduced-motion: no-preference) { .lifecycle-step.is-pending .lifecycle-icon { animation: lifecycle-spin 1.6s linear infinite; } }
+@keyframes lifecycle-spin { to { transform: rotate(360deg); } }
