@@ -208,7 +208,7 @@ export function ReportWizard({ unlockAllSteps = false }: { unlockAllSteps?: bool
         <div className="report-wizard-content">
           {step === 0 && (
             <section className="report-stage" aria-labelledby="report-stage-title">
-              <span className="report-stage-kicker">STEP 01 / 04</span>
+              <span className="report-stage-kicker">Step 1 of 4</span>
               <h2 id="report-stage-title" tabIndex={-1} ref={titleRef}>
                 Know what you may investigate.
               </h2>
@@ -242,7 +242,7 @@ export function ReportWizard({ unlockAllSteps = false }: { unlockAllSteps?: bool
           )}
           {step === 1 && (
             <section className="report-stage" aria-labelledby="report-stage-title">
-              <span className="report-stage-kicker">STEP 02 / 04</span>
+              <span className="report-stage-kicker">Step 2 of 4</span>
               <h2 id="report-stage-title" tabIndex={-1} ref={titleRef}>
                 Give your agent a bounded brief.
               </h2>
@@ -291,7 +291,7 @@ export function ReportWizard({ unlockAllSteps = false }: { unlockAllSteps?: bool
           )}
           {step === 2 && (
             <section className="report-stage" aria-labelledby="report-stage-title">
-              <span className="report-stage-kicker">STEP 03 / 04</span>
+              <span className="report-stage-kicker">Step 3 of 4</span>
               <h2 id="report-stage-title" tabIndex={-1} ref={titleRef}>
                 Write a reproducible claim.
               </h2>
@@ -357,7 +357,7 @@ export function ReportWizard({ unlockAllSteps = false }: { unlockAllSteps?: bool
           )}
           {step === 3 && (
             <section className="report-stage" aria-labelledby="report-stage-title">
-              <span className="report-stage-kicker">STEP 04 / 04</span>
+              <span className="report-stage-kicker">Step 4 of 4</span>
               <h2 id="report-stage-title" tabIndex={-1} ref={titleRef}>
                 Verify your PoC.
               </h2>

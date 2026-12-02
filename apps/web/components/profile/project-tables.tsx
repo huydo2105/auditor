@@ -88,7 +88,7 @@ export function ProjectTables({ embedded = false, unavailable = false }: { embed
     </div>
     <section id={`${tab}-projects-panel`} role="tabpanel" aria-labelledby={`${tab}-projects-tab`}>
       <div className="projects-toolbar">
-        {tab === "owned" && <IconButton label="Create program" icon={Plus} href="/teams/new" tone="primary" />}
+        {tab === "owned" && <IconButton label="Create program" icon={Plus} href="/teams/new" tone="primary" showLabel />}
       </div>
       <div className="projects-table-scroll"><table className="projects-table">
         <caption className="sr-only">{tab === "owned" ? "Owned projects" : "Invited projects"}</caption>

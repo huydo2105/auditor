@@ -45,10 +45,9 @@ const steps = [
 export default function HomePage() {
   return <main id="main">
     <section className="landing-hero site-shell" aria-labelledby="hero-title">
-      <p className="landing-overline">SMART-CONTRACT SECURITY · BACKED BY EVIDENCE</p>
       <h1 id="hero-title">Find the vulnerability.<br /><em>Verify the proof.</em></h1>
       <p className="landing-lead">Auditor connects DeFi teams with independent security researchers.</p>
-      <Link href="/get-started" className="site-action site-action-dark landing-hero-cta focus-ring">Get started <ArrowRight size={24} aria-hidden="true" /></Link>
+      <Link href="/get-started" className="site-action site-action-dark landing-hero-cta focus-ring">Get started <ArrowRight size={18} aria-hidden="true" /></Link>
     </section>
 
     <div id="how-it-works" className="story-stack">

@@ -126,11 +126,11 @@ export function LiveVerificationSection({
       <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
         <div><h2 id="verification-title" className="text-2xl font-semibold">Live verification</h2></div>
         <span role="status" aria-live="polite" className="rounded-full border border-line bg-surface px-3 py-1 text-xs font-semibold text-forest">
-          {current?.state.toUpperCase() ?? "AWAITING SUBMISSION"}
+          {current ? current.state.charAt(0).toUpperCase() + current.state.slice(1) : "Awaiting submission"}
         </span>
       </div>
       <Card className="p-5 md:p-7">
-        <p className="text-xs font-semibold text-muted">CURRENT JOB</p>
+        <p className="text-xs font-semibold text-muted">Current job</p>
         <p className="mono-data mt-1 text-sm font-semibold">{current?.id ?? "No job submitted"}</p>
         <p className="mt-3 text-sm text-muted">
           {!current
@@ -181,9 +181,9 @@ export function LiveVerificationSection({
         </div>
         <dl className="mt-5 grid gap-3 sm:grid-cols-3">
           {[
-            ["ATTACKER BEFORE", numbers?.attackerBefore],
-            ["ATTACKER AFTER", numbers?.attackerAfter],
-            ["VICTIM SHARES", numbers?.victimShares],
+            ["Attacker before", numbers?.attackerBefore],
+            ["Attacker after", numbers?.attackerAfter],
+            ["Victim shares", numbers?.victimShares],
           ].map(([label, value]) => (
             <div key={label} className="rounded-lg border border-line bg-page p-3">
               <dt className="text-xs font-semibold text-muted">{label}</dt>
@@ -218,7 +218,7 @@ export function RunComparisonAside({
           const job = lastByFixture[key] ? jobs[lastByFixture[key]!] : null;
           return (
             <div key={key} className="border-t border-line py-3">
-              <p className="text-xs font-semibold text-muted">{key === "vulnerable" ? "VULNERABLE VAULT" : "PATCHED CONTROL"}</p>
+              <p className="text-xs font-semibold text-muted">{key === "vulnerable" ? "Vulnerable vault" : "Patched control"}</p>
               <strong className="mt-1 block text-sm">
                 {job?.state === "finished" && job.result
                   ? VERDICTS[job.result.status].label
