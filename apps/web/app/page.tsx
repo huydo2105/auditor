@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
+import { FlowDiagrams } from "@/components/landing/flow-diagrams";
 import { HomeFaq } from "@/components/landing/home-faq";
 import { WorkflowVideoCard } from "@/components/landing/workflow-video-card";
 
@@ -51,6 +52,7 @@ export default function HomePage() {
     </section>
 
     <div id="how-it-works" className="story-stack">
+      <FlowDiagrams />
       {steps.map((step, index) => <section key={step.label} className={"story-section " + (index % 2 ? "story-reverse" : "")} aria-labelledby={"story-" + step.label.toLowerCase()}>
         <div className="site-shell story-grid story-grid-video">
           <div className="story-copy"><h2 id={"story-" + step.label.toLowerCase()}>{step.title}</h2><p>{step.description}</p><ul>{step.points.map(point => <li key={point}><span aria-hidden="true">↗</span>{point}</li>)}</ul></div>

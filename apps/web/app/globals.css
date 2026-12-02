@@ -1058,3 +1058,19 @@ button.projects-open { border: 0; background: none; cursor: pointer; font: inher
 @media (prefers-reduced-motion: reduce) { .icon-btn, .icon-btn::after { transition: none; } }
 .icon-btn-labeled { width: auto; gap: 7px; padding: 0 13px; font-size: .86rem; font-weight: 650; }
 .icon-btn-labeled::after { content: none; }
+
+/* Animated Researcher & Team end-to-end flow diagrams in #how-it-works */
+.flow-diagrams-section { padding-block: clamp(56px, 7vw, 96px); border-top: 1px solid var(--line); }
+.flow-diagrams-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 20px 32px; margin-bottom: 28px; }
+.flow-diagrams-head h2 { margin-top: 10px; font-size: clamp(1.75rem, 3vw, 2.55rem); font-weight: 550; letter-spacing: -.04em; line-height: 1.12; }
+.flow-diagrams-head > div:first-child p:last-child { max-width: 60ch; margin-top: 10px; color: var(--muted); font-size: 1rem; line-height: 1.65; }
+.flow-diagrams-tabs { display: inline-flex; flex-wrap: wrap; gap: 6px; padding: 5px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.flow-diagrams-tab { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 8px 16px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); font-size: .88rem; font-weight: 600; transition: background-color .15s, color .15s; }
+.flow-diagrams-tab:hover { color: var(--ink); }
+.flow-diagrams-tab[aria-selected="true"] { background: var(--accent-soft); color: var(--accent); font-weight: 700; }
+.flow-diagrams-stage { max-width: 980px; margin-inline: auto; }
+.flow-diagrams-stage .workflow-video-card { background: #ffffff; }
+@media (max-width: 640px) {
+  .flow-diagrams-tabs { width: 100%; }
+  .flow-diagrams-tab { flex: 1 1 0; justify-content: center; }
+}
