@@ -153,6 +153,10 @@ test("full custom bounty workflow: team badge & visibility controls, MCP PoC aud
       };
     },
     anchorService: {
+      isConfigured: () => true,
+      // Lifecycle anchoring (#68): every step is sent as RegisterData; mocked here, real on Testnet in the demo.
+      anchorRegisterData: async () => ({ anchored: true, mode: "concordium-testnet", txHash: ANCHOR_TX,
+        anchoredAt: "2026-11-29T00:00:00.000Z", explorerUrl: `https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dhash=${ANCHOR_TX}` }),
       anchorReceipt: async ({ receiptSha256 }: { receiptSha256: string }) => ({
         anchored: true,
         txHash: ANCHOR_TX,
@@ -316,9 +320,9 @@ test("full custom bounty workflow: team badge & visibility controls, MCP PoC aud
     await page.screenshot({ path: testInfo.outputPath("03-profile-findings.png"), fullPage: true });
     await page.getByRole("link", { name: "Reentrancy drain in ReentrancyVault.withdraw", exact: true }).click();
 
-    // 4. Team Inbox: inspect badge & exploit receipt, anchor on Testnet, post note, accept triage, run patch commit retest, and settle via x402
+    // 4. Team Inbox: inspect badge & auto-anchored exploit receipt, post note, accept triage, run patch commit retest, and settle via x402
     await expect(page.getByText(new RegExp(`agent:${INVITED_BADGE}`)).first()).toBeVisible();
-    await page.getByRole("button", { name: "Anchor on Concordium Testnet" }).click();
+    // The receipt was anchored automatically as part of the lifecycle chain; no manual click or second tx.
     await expect(page.getByRole("link", { name: new RegExp(ANCHOR_TX.slice(0, 12)) })).toBeVisible();
 
     await page.getByLabel("Team agent advisory summary").fill("Foundry reproduced drain cleanly against pinned commit.");

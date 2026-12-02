@@ -15,6 +15,7 @@ export function createStateStore({ filePath = null } = {}) {
       idempotency: new Map(),
       usedTxHashes: new Set(),
       usedAgentNonces: new Map(),
+      anchors: [],
     };
     if (!targetPath || !existsSync(targetPath)) return empty;
     const raw = JSON.parse(readFileSync(targetPath, "utf8"));
@@ -27,10 +28,12 @@ export function createStateStore({ filePath = null } = {}) {
       idempotency: new Map(Array.isArray(raw.idempotency) ? raw.idempotency : []),
       usedTxHashes: new Set(Array.isArray(raw.usedTxHashes) ? raw.usedTxHashes : []),
       usedAgentNonces: new Map(Array.isArray(raw.usedAgentNonces) ? raw.usedAgentNonces : []),
+      // Lifecycle anchor chains (Issue #68); absent in older snapshots.
+      anchors: Array.isArray(raw.anchors) ? raw.anchors : [],
     };
   }
 
-  function save({ programRuns, dynamicProgramRuns, submissions, jobs, idempotency, usedTxHashes, usedAgentNonces }) {
+  function save({ programRuns, dynamicProgramRuns, submissions, jobs, idempotency, usedTxHashes, usedAgentNonces, anchors = [] }) {
     if (!targetPath) return;
     mkdirSync(dirname(targetPath), { recursive: true });
     const snapshot = {
@@ -42,6 +45,7 @@ export function createStateStore({ filePath = null } = {}) {
       idempotency: [...idempotency.entries()],
       usedTxHashes: [...usedTxHashes.values()],
       usedAgentNonces: [...usedAgentNonces.entries()],
+      anchors,
     };
     const temporary = `${targetPath}.${randomUUID()}.tmp`;
     const fd = openSync(temporary, "wx", 0o600);

@@ -1,0 +1,60 @@
+{
+  "network": "concordium-testnet",
+  "generatedAt": "2026-12-01T21:55:54.175Z",
+  "receiptSource": "GitHub Actions run 46558465726 (main@6f35495) public-worker-anchors: vulnerable=reproduced, patched=not_reproduced",
+  "pocFile": "test/VaultFixture.t.sol",
+  "pocSha256": "5de64958d14e83169b219c50e2c3647cb43ba295852e4770786bbc06e96c2bc6",
+  "sent": true,
+  "steps": [
+    {
+      "chain": "program",
+      "kind": "scope",
+      "subject": "scope-1",
+      "payload": "{\"v\":2,\"k\":\"scope\",\"p\":\"demo-vault\",\"s\":\"scope-1\",\"d\":\"9dd97999d39ec443e6c2356ccc17c6610bfaa9f0435e5f43ec4fb008dfaec785\"}",
+      "payloadSha256": "a5a66495c50136d0d69fbe55cbac3f42f811330e8093aa55b867ccd18250d18a",
+      "prev": null,
+      "txHash": "7e61d28b579aa82ae2a22ab55dc17f91367e9eb8f587838ea539d41cb4257a52",
+      "explorerUrl": "https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dhash=7e61d28b579aa82ae2a22ab55dc17f91367e9eb8f587838ea539d41cb4257a52"
+    },
+    {
+      "chain": "finding",
+      "kind": "sub",
+      "subject": "7992f193-85a5-4a24-b49a-55ad267c0f3a",
+      "payload": "{\"v\":2,\"k\":\"sub\",\"p\":\"demo-vault\",\"s\":\"7992f193-85a5-4a24-b49a-55ad267c0f3a\",\"d\":\"9618d04c5bd0b326d50cb209f4504a5eb898f181ee11e53ddf66aa0cf4056ab6\",\"r\":\"a5a66495c50136d0d69fbe55cbac3f42f811330e8093aa55b867ccd18250d18a\"}",
+      "payloadSha256": "5bb183b1b8c37072072f04820c56725b1c82ab8586cdda3363376e4887dfe092",
+      "prev": "a5a66495c50136d0d69fbe55cbac3f42f811330e8093aa55b867ccd18250d18a",
+      "txHash": "c8205515e90dcdd745ed60cac724ecf78a8fa2c36331e865de16ac368cd5740a",
+      "explorerUrl": "https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dhash=c8205515e90dcdd745ed60cac724ecf78a8fa2c36331e865de16ac368cd5740a"
+    },
+    {
+      "chain": "finding",
+      "kind": "rcpt",
+      "subject": "fixture-vulnerable",
+      "payload": "{\"v\":2,\"k\":\"rcpt\",\"p\":\"demo-vault\",\"s\":\"fixture-vulnerable\",\"d\":\"61cef3fd419cf2f62136b6f2240551d5c0a4ff7e82cef0db62f5899c622dc028\",\"r\":\"5bb183b1b8c37072072f04820c56725b1c82ab8586cdda3363376e4887dfe092\"}",
+      "payloadSha256": "0509f96f987aec1669ba86abdda1c29e8470eba6bce4894cb8492ea30e0d860c",
+      "prev": "5bb183b1b8c37072072f04820c56725b1c82ab8586cdda3363376e4887dfe092",
+      "txHash": "46810b439fd05249f36f3874fe2699b3429cf8d189f450d1c2212d8829bf57ff",
+      "explorerUrl": "https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dhash=46810b439fd05249f36f3874fe2699b3429cf8d189f450d1c2212d8829bf57ff"
+    },
+    {
+      "chain": "finding",
+      "kind": "triage",
+      "subject": "7992f193-85a5-4a24-b49a-55ad267c0f3a",
+      "payload": "{\"v\":2,\"k\":\"triage\",\"p\":\"demo-vault\",\"s\":\"7992f193-85a5-4a24-b49a-55ad267c0f3a\",\"d\":\"d1ca58bb16a7829f78f5e5dc9f2a604bea312ef8170d29cfbd7f624cd9165d70\",\"r\":\"0509f96f987aec1669ba86abdda1c29e8470eba6bce4894cb8492ea30e0d860c\"}",
+      "payloadSha256": "41d897fd7d7f76887df66cfc61f06fc00a0f6eccce65d5b5e3d0305d7a67563c",
+      "prev": "0509f96f987aec1669ba86abdda1c29e8470eba6bce4894cb8492ea30e0d860c",
+      "txHash": "13d64cdf9d717dfa2d6a13cb7aa5fa56dba3f3a39f5ad6866a25a15f3fa9ab1a",
+      "explorerUrl": "https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dhash=13d64cdf9d717dfa2d6a13cb7aa5fa56dba3f3a39f5ad6866a25a15f3fa9ab1a"
+    },
+    {
+      "chain": "finding",
+      "kind": "retest",
+      "subject": "fixture-patched",
+      "payload": "{\"v\":2,\"k\":\"retest\",\"p\":\"demo-vault\",\"s\":\"fixture-patched\",\"d\":\"24096567f2490e5d829cdf7d6b70ac2bf2e4881bee0340bb8ab4870ce2cfd85d\",\"r\":\"41d897fd7d7f76887df66cfc61f06fc00a0f6eccce65d5b5e3d0305d7a67563c\"}",
+      "payloadSha256": "0cbc5f48fdf5156ee33d7dcbc6bbf25428f320e348cff691fe74fd43c56996e6",
+      "prev": "41d897fd7d7f76887df66cfc61f06fc00a0f6eccce65d5b5e3d0305d7a67563c",
+      "txHash": "6aa02f6468941b9ed81c0a31f646d142e8f96e2cc3fd4d9e991ff2f921d9ffa2",
+      "explorerUrl": "https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dhash=6aa02f6468941b9ed81c0a31f646d142e8f96e2cc3fd4d9e991ff2f921d9ffa2"
+    }
+  ]
+}
