@@ -109,12 +109,12 @@ export function createProgramStore({ filePath = null, now = Date.now } = {}) {
   return {
     list: () => programs.map(item => structuredClone(item)),
     get: id => structuredClone(programs.find(item => item.id === id) ?? null),
-    create: (ownerAccount, body) => {
+    create: (ownerAccount, body, { sourceAuthorization = { status: "unverified" } } = {}) => {
       if (!isValidConcordiumAccount(ownerAccount)) throw bad("valid owner account required");
       if (programs.length >= 100) throw Object.assign(new Error("program capacity reached"), { status: 503 });
       const draft = validateProgramDraft(body);
       if (draft.invitedResearcherAccounts.includes(ownerAccount)) throw bad("owner cannot invite itself");
-      const item = { id: randomUUID(), ownerAccount, ...draft, status: "active", verification: "not-configured",
+      const item = { id: randomUUID(), ownerAccount, ...draft, sourceAuthorization, status: "active", verification: "not-configured",
         createdAt: new Date(now()).toISOString(), reportIds: [], jobIds: [] };
       persist([...programs, item]);
       return structuredClone(item);
