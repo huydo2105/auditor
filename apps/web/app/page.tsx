@@ -1,30 +1,35 @@
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
-import { FlowDiagrams } from "@/components/landing/flow-diagrams";
 import { HomeFaq } from "@/components/landing/home-faq";
 import { WorkflowVideoCard } from "@/components/landing/workflow-video-card";
 
 const steps = [
   {
-    label: "Authorize", title: "Start with a clear boundary.",
-    description: "A DeFi team defines the contract, source revision, and rules researchers may investigate.",
+    label: "Authorize", title: "Teams define the audit scope.",
+    description: "Pin the source and rules, invite researchers, review private evidence, and retest the patch.",
     points: [],
     visual: (
       <WorkflowVideoCard
-        src="/workflows/create-bounty.gif"
-        ariaLabel="DeFi team workflow: defining contract scope, pinned source revision, and testing rules"
+        src="/workflows/team-workflow.gif"
+        mobileSrc="/workflows/team-workflow-mobile.gif"
+        posterSrc="/workflows/team-workflow.png"
+        mobilePosterSrc="/workflows/team-workflow-mobile.png"
+        ariaLabel="Illustrated DeFi team workflow: authorize a program, invite researchers, review evidence, and retest the patch"
         replayLabel="Replay DeFi team workflow animation"
       />
     ),
   },
   {
-    label: "Investigate", title: "Researchers bring their own tools.",
-    description: "Independent researchers inspect the authorized code with their preferred AI agents, Foundry, Slither, or manual analysis.",
+    label: "Investigate", title: "Researchers bring an agent.",
+    description: "Read the authorized scope, investigate with your tools, submit a claim and PoC, then inspect the verifier's evidence.",
     points: [],
     visual: (
       <WorkflowVideoCard
-        src="/workflows/researcher-submit-report.gif"
-        ariaLabel="Security researcher workflow: briefing your AI agent and drafting a reproducible finding"
+        src="/workflows/researcher-workflow.gif"
+        mobileSrc="/workflows/researcher-workflow-mobile.gif"
+        posterSrc="/workflows/researcher-workflow.png"
+        mobilePosterSrc="/workflows/researcher-workflow-mobile.png"
+        ariaLabel="Illustrated researcher workflow: read the scope, use your own agent, submit a PoC, and inspect private evidence"
         replayLabel="Replay security researcher workflow animation"
       />
     ),
@@ -52,7 +57,6 @@ export default function HomePage() {
     </section>
 
     <div id="how-it-works" className="story-stack">
-      <FlowDiagrams />
       {steps.map((step, index) => <section key={step.label} className={"story-section " + (index % 2 ? "story-reverse" : "")} aria-labelledby={"story-" + step.label.toLowerCase()}>
         <div className="site-shell story-grid story-grid-video">
           <div className="story-copy"><h2 id={"story-" + step.label.toLowerCase()}>{step.title}</h2><p>{step.description}</p><ul>{step.points.map(point => <li key={point}><span aria-hidden="true">↗</span>{point}</li>)}</ul></div>
