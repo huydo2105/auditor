@@ -73,6 +73,21 @@ export function buildInboxPayload({ submissions, jobs, actor, programsById = new
       status: sub.triage?.decision ?? "pending_review",
     });
 
+    if (sub.researcherSignature?.verified) {
+      items.push({
+        id: `cosign:${sub.id}`,
+        category: "status_change",
+        programId: sub.programId,
+        programName,
+        submissionId: sub.id,
+        title: "Researcher co-signed the submission commitment on Concordium",
+        summary: `Tx ${sub.researcherSignature.txHash.slice(0, 16)}… from ${sub.researcherSignature.sender.slice(0, 8)}…`,
+        actorId: sub.authorId,
+        createdAt: sub.researcherSignature.verifiedAt,
+        status: "verified",
+      });
+    }
+
     if (sub.authorId.startsWith("agent:")) {
       items.push({
         id: `badge:${sub.id}`,

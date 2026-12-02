@@ -593,6 +593,39 @@ export function createApiServer({ token, teamToken, researcherToken, invitedRese
             receipt: job.result?.receipt ?? null,
           });
         }
+        // Issue #71: the researcher co-signs their own submission commitment from their Concordium wallet.
+        if (req.method === "POST" && programParts.length === 4 && programParts[1] === "submissions"
+          && dynamicId.test(programParts[2]) && programParts[3] === "commitment-signature") {
+          const targetSub = submissions.get(programParts[2]);
+          if (!targetSub || targetSub.programId !== item.id || targetSub.authorId !== dynActor.id) {
+            return json(res, 404, { error: "submission not found" });
+          }
+          if (!account || account !== targetSub.authorId) {
+            throw fail(403, "only the researcher wallet that submitted this finding can co-sign it");
+          }
+          const body = await readBody(req);
+          if (!body || typeof body !== "object" || Array.isArray(body) || Object.keys(body).join() !== "txHash"
+            || typeof body.txHash !== "string" || !/^[a-fA-F0-9]{64}$/.test(body.txHash)) throw fail(400, "txHash (64 hex) is required");
+          const txHash = body.txHash.toLowerCase();
+          if (targetSub.researcherSignature?.verified) throw fail(409, "commitment already co-signed");
+          if (usedTxHashes.has(txHash)) throw fail(409, "transaction already used");
+          const commitmentEntry = ledger.find(findingChainKey(targetSub.id), entry => entry.kind === ANCHOR_KINDS.submission);
+          if (!commitmentEntry) throw fail(409, "this submission has no commitment to co-sign");
+          if (typeof anchorService.readRegisteredData !== "function") throw fail(503, "Concordium node access is not configured");
+          let onChain;
+          try { onChain = await anchorService.readRegisteredData(txHash); }
+          catch (error) { throw fail(error.status === 400 ? 400 : 503, error.status === 400 ? error.message : "Concordium node is unavailable; try again"); }
+          if (!onChain?.finalized) throw fail(409, "transaction is not finalized yet; try again shortly");
+          if (onChain.sender !== account) throw fail(403, "transaction sender does not match your signed-in wallet");
+          if (onChain.data !== commitmentEntry.encoded) throw fail(400, "registered data does not match this submission's commitment");
+          usedTxHashes.add(txHash);
+          targetSub.researcherSignature = { verified: true, txHash, sender: onChain.sender, blockHash: onChain.blockHash ?? null,
+            payloadSha256: commitmentEntry.payloadSha256,
+            explorerUrl: `https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dhash=${txHash}`,
+            verifiedAt: new Date(now()).toISOString() };
+          persistState();
+          return json(res, 201, { researcherSignature: targetSub.researcherSignature });
+        }
         if (req.method === "POST" && (
           (programParts.length === 2 && programParts[1] === "submissions")
           || (programParts.length === 4 && programParts[1] === "submissions" && dynamicId.test(programParts[2]) && programParts[3] === "jobs")

@@ -24,14 +24,16 @@ async function forward(request: Request, context: Context, method: "GET" | "POST
       || (segments.length >= 2 && jobId.test(segments[1]) && (
         (method === "GET" && (
           segments.length === 2
-          || (segments.length === 3 && ["submissions", "jobs"].includes(segments[2]))
+          || (segments.length === 3 && ["submissions", "jobs", "anchors"].includes(segments[2]))
+          || (segments.length === 5 && segments[2] === "submissions" && jobId.test(segments[3]) && segments[4] === "anchors")
           || (segments.length === 4 && segments[2] === "jobs" && jobId.test(segments[3]))
           || (segments.length === 5 && segments[2] === "jobs" && jobId.test(segments[3]) && ["evidence", "anchor"].includes(segments[4]))
         ))
         || (method === "POST" && (
           (segments.length === 3 && ["invitations", "status", "visibility", "submissions"].includes(segments[2]))
           || (segments.length === 5 && segments[2] === "jobs" && jobId.test(segments[3]) && segments[4] === "anchor")
-          || (segments.length === 5 && segments[2] === "submissions" && jobId.test(segments[3]) && ["jobs", "agent-note", "triage", "patch-retest", "settle"].includes(segments[4]))
+          || (segments.length === 5 && segments[2] === "submissions" && jobId.test(segments[3]) && ["jobs", "agent-note", "triage", "patch-retest", "settle", "commitment-signature"].includes(segments[4]))
+          || (segments.length === 4 && segments[2] === "anchors" && segments[3] === "retry")
         ))
       ))
     ) ? `/v1/${segments.join("/")}`
