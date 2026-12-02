@@ -807,9 +807,11 @@ export function createApiServer({ token, teamToken, researcherToken, invitedRese
           }
           const keys = [programChainKey(item.id), ...[...submissions.values()]
             .filter(sub => sub.programId === item.id).map(sub => findingChainKey(sub.id))];
-          const retried = await Promise.all(keys.flatMap(key => ledger.list(key)
-            .filter(entry => entry.status !== "anchored").map(entry => anchorQueue.retry(key, entry.payloadSha256))));
-          return json(res, 200, { retried: retried.filter(Boolean).map(publicAnchorView) });
+          const retried = keys.flatMap(key => ledger.list(key)
+            .filter(entry => entry.status === "failed" || entry.status === "unconfigured")
+            .map(entry => ({ key, digest: entry.payloadSha256 })));
+          for (const entry of retried) void anchorQueue.retry(entry.key, entry.digest);
+          return json(res, 202, { queued: retried.length });
         }
         if (req.method === "POST" && programParts.length === 2 && programParts[1] === "invitations") {
           const body = await readBody(req);

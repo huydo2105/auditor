@@ -635,6 +635,50 @@ test("lifecycle anchoring without a configured Concordium signer records no fake
   }
 });
 
+test("owner retry responds before slow Concordium submission completes", async () => {
+  let release;
+  const delayed = new Promise(resolve => { release = resolve; });
+  let calls = 0;
+  const txHash = "a".repeat(64);
+  const { apiOrigin, close } = await startArbitraryTestServer(undefined, {
+    anchorService: {
+      isConfigured: () => true,
+      anchorRegisterData: async () => {
+        if (++calls === 1) throw new Error("temporary node failure");
+        await delayed;
+        return { anchored: true, txHash };
+      },
+    },
+  });
+  try {
+    const teamCreds = await loginWallet(apiOrigin, owner);
+    const program = await createTeamArbitraryProgram(apiOrigin, teamCreds);
+    await waitFor(async () => {
+      const body = await (await fetch(`${apiOrigin}/v1/programs/${program.id}/anchors`, { headers: { cookie: teamCreds.cookie } })).json();
+      return body.scope?.[0]?.status === "failed";
+    });
+    const outsider = await loginWallet(apiOrigin, otherOwner);
+    const retryUrl = `${apiOrigin}/v1/programs/${program.id}/anchors/retry`;
+    const request = creds => fetch(retryUrl, {
+      method: "POST",
+      headers: { origin: ORIGIN, cookie: creds.cookie, "x-auditor-csrf": creds.csrf, "content-type": "application/json" },
+      body: "{}",
+    });
+    assert.equal((await request(outsider)).status, 404, "private program is hidden from another team");
+    const retry = await Promise.race([request(teamCreds), new Promise((_, reject) => setTimeout(() => reject(new Error("retry response waited for chain")), 500))]);
+    assert.equal(retry.status, 202);
+    assert.equal((await retry.json()).queued, 1);
+    release();
+    await waitFor(async () => {
+      const body = await (await fetch(`${apiOrigin}/v1/programs/${program.id}/anchors`, { headers: { cookie: teamCreds.cookie } })).json();
+      return body.scope?.[0]?.status === "anchored";
+    });
+  } finally {
+    release();
+    await close();
+  }
+});
+
 test("researcher co-signs the submission commitment from their own wallet (Issue #71)", async () => {
   const researcherWallet = makeWalletIdentity(0x63);
   identities.set(researcherWallet.account, researcherWallet.accountInfo);
