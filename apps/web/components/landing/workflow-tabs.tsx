@@ -73,7 +73,6 @@ export function WorkflowTabs() {
               {/* A native picture keeps animation and reduced-motion source selection with JavaScript disabled. */}
               <img src={`${base}.gif`} width={1000} height={1003} loading={active === index ? "eager" : "lazy"} decoding="async" alt={workflow.alt} />
             </picture>
-            <a href={`${base}.gif`} target="_blank" rel="noopener noreferrer">Open full-size animation</a>
             {workflow.description && <p>{workflow.description}</p>}
           </div>
         );

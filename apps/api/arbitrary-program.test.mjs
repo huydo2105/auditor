@@ -7,6 +7,8 @@ import { createApiServer } from "./server.mjs";
 import { createAgentGatewayClient } from "../../packages/agent-gateway/client.mjs";
 import { createMcpHandler } from "../../packages/agent-gateway/mcp-server.mjs";
 import { EXPLOIT_ORACLE_MARKER } from "../../workers/sandbox/arbitrary-runner.mjs";
+import { createGitHubOAuth } from "./github-oauth.mjs";
+import { fakeGitHub } from "./github-fake.mjs";
 
 const ORIGIN = "http://127.0.0.1:3000";
 const DOMAIN = "auditor.local";
@@ -540,6 +542,66 @@ test("unified team workflow: badge check, visibility toggle, /v1/inbox isolation
       body: JSON.stringify({ amount: 25 }),
     });
     assert.equal(dupRes.status, 409);
+  } finally {
+    await close();
+  }
+});
+
+test("GitHub OAuth publish gate: only a connected repo admin can publish a program for a GitHub repository", async () => {
+  const gh = fakeGitHub();
+  const githubOAuth = createGitHubOAuth({ clientId: "Iv1.testclientid", clientSecret: "test-client-secret-0123456789",
+    redirectUri: "http://127.0.0.1:3000/teams/github/callback", fetchImpl: gh.fetchImpl });
+  const { apiOrigin, close } = await startArbitraryTestServer(undefined, { githubOAuth });
+  try {
+    const teamCreds = await loginWallet(apiOrigin, owner);
+    const headers = { origin: ORIGIN, cookie: teamCreds.cookie, "x-auditor-csrf": teamCreds.csrf, "content-type": "application/json" };
+    const post = (path, body) => fetch(`${apiOrigin}${path}`, { method: "POST", headers, body: JSON.stringify(body) });
+    const draft = overrides => ({ name: "Vault", sourceUrl: "https://github.com/team-dev/vault", sourceRevision: gh.SHA, chain: "evm-testnet",
+      confidentiality: "members-only", visibility: "public", contact: "", docsUrl: "", agentContext: "", rewardCurrency: "USD",
+      rewardTiers: ["critical", "high", "medium", "low", "informational"].map(severity => ({ severity, min: 0, max: 0 })),
+      references: [], permittedTargets: ["src/Vault.sol"], rules: "Offline tests only.", exclusions: "Nothing else.", runLimit: 2,
+      invitedResearcherAccounts: [], invitedAgentBadges: [], ...overrides });
+
+    assert.equal((await (await fetch(`${apiOrigin}/v1/github/status`)).json()).configured, true);
+    // Not connected: publishing a GitHub source is refused.
+    const notConnected = await post("/v1/programs", draft());
+    assert.equal(notConnected.status, 403);
+    assert.match((await notConnected.json()).error, /connect GitHub/);
+
+    // Connect through the real routes (state is bound to this wallet session).
+    const { authorizeUrl } = await (await post("/v1/github/connect", { includePrivate: false })).json();
+    const state = new URL(authorizeUrl).searchParams.get("state");
+    const forged = await post("/v1/github/callback", { code: gh.validCode, state: "forged-state-value-000000" });
+    assert.equal(forged.status, 400);
+    const done = await (await post("/v1/github/callback", { code: gh.validCode, state })).json();
+    assert.equal(done.login, "team-dev");
+    assert.ok(!JSON.stringify(done).includes(gh.token), "token never returned to the browser");
+    const repos = await (await fetch(`${apiOrigin}/v1/github/repos`, { headers: { cookie: teamCreds.cookie } })).json();
+    assert.deepEqual(repos.repos.map(repo => repo.fullName), ["team-dev/vault"]);
+    const commits = await (await post("/v1/github/commits", { repo: "team-dev/vault" })).json();
+    assert.equal(commits.commits[0].sha, gh.SHA);
+
+    // Push-only repo and a commit that does not exist are refused.
+    assert.equal((await post("/v1/programs", draft({ sourceUrl: "https://github.com/someone/fork" }))).status, 403);
+    assert.equal((await post("/v1/programs", draft({ sourceRevision: "f".repeat(40) }))).status, 400);
+
+    // Admin + real commit: published with a verified source record; public view hides the GitHub user id.
+    const created = await post("/v1/programs", draft());
+    assert.equal(created.status, 201);
+    const { program } = await created.json();
+    assert.equal(program.sourceAuthorization.status, "verified");
+    assert.equal(program.sourceAuthorization.permission, "admin");
+    const publicList = await (await fetch(`${apiOrigin}/v1/programs/public`)).json();
+    const listed = publicList.programs.find(item => item.id === program.id);
+    assert.deepEqual(Object.keys(listed.sourceAuthorization).sort(), ["login", "permission", "provider", "repository", "status", "verifiedAt"]);
+
+    // Disconnect revokes at GitHub; afterwards publishing is refused again.
+    await post("/v1/github/disconnect", {});
+    assert.ok(gh.calls.some(call => call.method === "DELETE"));
+    assert.equal((await post("/v1/programs", draft())).status, 403);
+    // A researcher-only account cannot use GitHub routes.
+    const anonymous = await fetch(`${apiOrigin}/v1/github/repos`);
+    assert.equal(anonymous.status, 401);
   } finally {
     await close();
   }

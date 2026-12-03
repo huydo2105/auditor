@@ -24,7 +24,7 @@ function ConcordiumWordmark() {
 export function PathsDiagram() {
   return (
     <figure className={`${styles.plate} ${styles.pathsPlate}`} role="img" aria-label={pathsAlt} data-diagram="paths">
-      <div className={styles.plateHeader}><span>Two paths, one proof</span><span>Illustration</span></div>
+      <div className={styles.plateHeader}><span>Two paths, one proof</span></div>
       <div className={styles.plateBody}>
         <div className={styles.diagramPair}>
           <div className={styles.diagramNode} data-plate-step="1">
@@ -56,7 +56,7 @@ export function PathsDiagram() {
 export function DossierDiagram() {
   return (
     <figure className={`${styles.plate} ${styles.dossierPlate}`} role="img" aria-label={dossierAlt} data-diagram="dossier">
-      <div className={styles.plateHeader}><span>Evidence dossier</span><span>Fixture example</span></div>
+      <div className={styles.plateHeader}><span>Evidence dossier</span></div>
       <div className={styles.plateBody}>
         <div className={styles.dossier}>
           <div className={styles.dossierTitle} data-plate-step="1"><FileLock2 aria-hidden="true" /><strong>Private finding</strong><span className={styles.redacted} aria-label="Report details redacted" /></div>
