@@ -2,6 +2,12 @@
 **Decision:** 2026-11-11 | Target after standard Next/Tailwind migration, Issue #39.
 **Purpose:** users and hackathon judges should understand the two-sided product in under 30 seconds and be able to explore it without accounts or wallet setup.
 
+## Landing revision in PR #88
+
+The page has three parts: Auditor’s independent verification, an example private evidence dossier, and workflow figures in Researcher and DeFi team tabs. Both figures are available without JavaScript. Reduced-motion mode uses the existing static posters. Opportunities and program creation remain reachable from the site navigation and footer.
+
+The Concordium wordmark identifies the illustrated agent badge. The dossier uses a documented local fixture result. Its separate x402 row describes human-approved settlement where configured. The page shows no live wallet activity, job output, or payout.
+
 ## Inspiration and transferable mechanisms
 - **Stripe Payment Links** (https://stripe.com/payments/payment-links): brief visual 3-step How It Works, followed by a **configurable interactive demo** on the same page. *Transfer:* each Auditor stage should be clickable and change the visible example UI, not just open more text.
 - **Linear Start Guide** (https://linear.app/docs/start-guide): visitors can explore a demo workspace before signing up. *Transfer:* demo program and verifier preview are publicly discoverable, while authorized operations remain gated.

@@ -1,0 +1,313 @@
+.story {
+  --story-radius: 12px;
+  --story-card-radius: 10px;
+  --story-rail: 42px;
+  --story-art-opacity: .56;
+  color: var(--ink);
+}
+
+:global(:root[data-theme="dark"]) .story { --story-art-opacity: .16; }
+
+.story .chapter {
+  position: relative;
+  padding: clamp(48px, 6vw, 86px) 0 clamp(48px, 6vw, 86px) var(--story-rail);
+  border-top: 1px solid var(--line);
+  background: transparent;
+}
+
+.story .chapter:first-of-type { border-top: 0; }
+
+.chapter::before {
+  position: absolute;
+  inset: 0 auto 0 11px;
+  width: 1px;
+  background: var(--line);
+  content: "";
+}
+
+.chapter:first-of-type::before { top: clamp(48px, 6vw, 86px); }
+.chapter:last-of-type::before { bottom: 48px; }
+
+.chapterMarker {
+  position: absolute;
+  top: clamp(48px, 6vw, 86px);
+  left: 0;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 28px;
+  background: var(--page);
+}
+
+.split {
+  display: grid;
+  grid-template-columns: minmax(0, .86fr) minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(24px, 5vw, 78px);
+}
+
+.reversed { grid-template-columns: minmax(0, 1fr) minmax(0, .86fr); }
+.reversed .copy { grid-area: 1 / 2; }
+.reversed .plate { grid-area: 1 / 1; }
+
+.copy { min-width: 0; }
+.copy h1, .copy h2 {
+  margin: 0;
+  font-size: clamp(2.35rem, 3.9vw, 4.12rem);
+  font-weight: 750;
+  line-height: 1.03;
+  letter-spacing: -.061em;
+  text-wrap: balance;
+}
+
+.copy h2 { font-size: clamp(2.15rem, 3.25vw, 3.55rem); }
+.copy em { display: block; color: var(--accent); font-style: normal; }
+.copy p {
+  max-width: 51ch;
+  margin-top: 18px;
+  color: var(--muted);
+  font-size: clamp(1rem, 1.2vw, 1.13rem);
+  line-height: 1.6;
+}
+
+.plate {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  width: 100%;
+  min-height: 500px;
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--story-radius);
+  background: var(--surface);
+}
+
+.plate::before {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background-image: url("/landing/diagram-grid.svg"), var(--story-art);
+  background-size: 24px 24px, cover;
+  background-position: center;
+  opacity: var(--story-art-opacity);
+  content: "";
+}
+
+:global(:root[data-theme="dark"]) .plate::before { mix-blend-mode: screen; filter: invert(1); }
+.pathsPlate { --story-art: url("/landing/auditor-paths.webp"); }
+.dossierPlate { --story-art: url("/landing/auditor-dossier.webp"); }
+
+.plateHeader {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 4px 10px;
+  padding: 11px clamp(11px, 2vw, 19px);
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: .84rem;
+  font-weight: 690;
+}
+
+.plateHeader span:last-child { color: var(--accent); font-size: .78rem; }
+.plateBody {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  justify-content: center;
+  padding: clamp(12px, 2.4vw, 28px);
+}
+
+.diagramPair, .dossierGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: clamp(7px, 1.3vw, 14px);
+}
+
+.diagramNode {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 4px;
+  padding: clamp(8px, 1.35vw, 15px);
+  border: 1px solid var(--line);
+  border-radius: var(--story-card-radius);
+  background: var(--surface);
+  color: var(--muted);
+  font-size: clamp(.81rem, 1.05vw, .93rem);
+  line-height: 1.35;
+}
+
+.diagramNode strong, .dossier strong, .digest strong { color: var(--ink); }
+.plateBody svg:not(.join) { width: 19px; height: 19px; flex: none; color: var(--accent); stroke-width: 1.65; }
+
+.identity {
+  display: flex;
+  align-items: flex-start;
+  gap: 5px;
+  margin-top: 4px;
+  color: var(--accent);
+  font-size: .77rem;
+  line-height: 1.22;
+}
+
+.plateBody .identity svg:not(.join) { width: 15px; height: 15px; }
+.edgeLabels {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  padding-top: 6px;
+  color: var(--accent);
+  font-size: .79rem;
+  font-weight: 650;
+  text-align: center;
+}
+.join { display: block; width: 100%; height: 33px; overflow: visible; }
+.join path { fill: none; stroke: var(--accent); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.join .joinProof { fill: var(--accent); }
+.proofNode, .receiptNode {
+  width: min(100%, 340px);
+  align-self: center;
+  flex-direction: row;
+  align-items: center;
+  gap: 9px;
+}
+
+.proofNode { border-color: var(--accent); }
+.proofNode strong, .proofNode span { display: block; }
+.receiptNode { justify-content: center; background: var(--accent-soft); }
+.downLine { width: 1px; height: 14px; align-self: center; background: var(--accent); }
+
+.dossier {
+  border: 1px solid var(--line);
+  border-radius: var(--story-card-radius);
+  background: var(--surface);
+}
+
+.dossierTitle, .digest, .reward {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 11px;
+  color: var(--ink);
+  font-size: .88rem;
+}
+
+.dossierTitle { border-bottom: 1px solid var(--line); }
+.redacted {
+  width: clamp(32px, 8vw, 98px);
+  height: 8px;
+  margin-left: auto;
+  border-radius: 2px;
+  background: var(--ink);
+  opacity: .76;
+}
+
+.dossierGrid { gap: 0; }
+.dossierGrid > div {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  padding: clamp(8px, 1.15vw, 14px);
+  color: var(--muted);
+  font-size: clamp(.80rem, 1vw, .92rem);
+  line-height: 1.3;
+}
+.dossierGrid > div:nth-child(odd) { border-right: 1px solid var(--line); }
+.dossierGrid > div:nth-child(-n+2) { border-bottom: 1px solid var(--line); }
+.digest {
+  margin-top: 10px;
+  border: 1px dashed var(--accent);
+  border-radius: var(--story-card-radius);
+  background: var(--surface);
+  line-height: 1.3;
+}
+.digest strong, .digest span, .reward strong, .reward span { display: block; }
+.digest span, .reward span { color: var(--muted); font-size: .82rem; }
+/* Settlement is a separate option below the digest. */
+.reward {
+  margin-top: 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--story-card-radius);
+  background: var(--accent-soft);
+  line-height: 1.3;
+}
+.concordiumLogo {
+  display: block;
+  width: min(100%, 112px);
+  height: auto;
+  margin-top: 4px;
+  padding: 3px 4px;
+  border-radius: 3px;
+  background: #fff;
+}
+.workflowIntro { margin-bottom: 20px; }
+.workflows { width: min(100%, 960px); }
+.workflowTabList {
+  display: flex;
+  gap: 5px;
+  margin-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+}
+.workflowTabList button {
+  min-height: 44px;
+  padding: 6px clamp(8px, 3vw, 18px);
+  border-bottom: 2px solid transparent;
+  color: var(--muted);
+  font-size: .9rem;
+  font-weight: 650;
+}
+.workflowTabList button[aria-selected="true"] { border-color: var(--accent); color: var(--ink); }
+.workflowTabList button:hover { color: var(--accent); }
+.workflowPanel[data-active="false"], .workflowFallbackTitle { display: none; }
+.workflowPanel picture { display: block; overflow: hidden; border: 1px solid var(--line); border-radius: var(--story-radius); }
+.workflowPanel img { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; }
+.workflowPanel p { margin: 10px 0 0; color: var(--muted); line-height: 1.5; font-size: .9rem; }
+.workflowFallbackTitle { margin: 12px 0 6px; font-size: 1rem; font-weight: 650; }
+
+@media (max-width: 865px) {
+  .story { --story-rail: 31px; }
+  .split { gap: 21px; }
+}
+
+@media (max-width: 760px) {
+  .story .chapter { padding: 45px 0 50px; }
+  .chapter::before, .chapterMarker { display: none; }
+  .story .chapter + .chapter::before {
+    display: block;
+    inset: 0 auto auto calc(50% - .5px);
+    height: 18px;
+    background: var(--accent);
+  }
+  .story .chapter + .chapter .chapterMarker {
+    display: grid;
+    top: 8px;
+    left: calc(50% - 12px);
+  }
+  .split, .reversed { grid-template-columns: minmax(0, 1fr); gap: 20px; }
+  .reversed .copy, .reversed .plate { grid-area: auto; }
+  .plate { min-height: 480px; aspect-ratio: 4 / 4.7; }
+  .pathsPlate { --story-art: url("/landing/auditor-paths-mobile.webp"); }
+  .dossierPlate { --story-art: url("/landing/auditor-dossier-mobile.webp"); }
+}
+
+@media (max-width: 640px) {
+  .workflowPanel img { aspect-ratio: 390 / 360; }
+}
+
+@media (max-width: 360px) {
+  .plate { min-height: 525px; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .revealed { animation: chapter-reveal 240ms ease-out; }
+  @keyframes chapter-reveal {
+    from { opacity: .78; }
+    to { opacity: 1; }
+  }
+}

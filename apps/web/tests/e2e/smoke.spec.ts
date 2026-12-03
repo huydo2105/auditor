@@ -12,12 +12,8 @@ test("brand mark keeps its accessible home link and adapts to both themes", asyn
   const box = await brand.boundingBox();
   expect(box?.width).toBeGreaterThanOrEqual(44);
   expect(box?.height).toBeGreaterThanOrEqual(44);
-  const heroAction = page.getByRole("link", { name: "Get started" });
-  const actionBox = await heroAction.boundingBox();
-  // no-slop-ui: prominent but product-scale primary action (comfortable touch target, no oversized CTA).
-  expect(actionBox?.width).toBeGreaterThanOrEqual(160);
-  expect(actionBox?.height).toBeGreaterThanOrEqual(48);
-  expect(await heroAction.evaluate(element => parseFloat(getComputedStyle(element).fontSize))).toBeGreaterThanOrEqual(16);
+  await expect(page.getByRole("heading", { name: "Researchers find the issue. Auditor verifies the proof." })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Main navigation" }).getByRole("link", { name: "Opportunities" })).toHaveAttribute("href", "/get-started");
 
   if (await page.getByRole("button", { name: "Switch to light mode" }).isVisible()) {
     await page.getByRole("button", { name: "Switch to light mode" }).click();
