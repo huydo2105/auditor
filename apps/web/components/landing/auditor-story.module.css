@@ -19,6 +19,18 @@
 }
 .hero em { color: var(--accent); font-style: normal; }
 .hero p { margin: 22px 0 0; color: var(--muted); font-size: clamp(1.05rem, 1.4vw, 1.25rem); line-height: 1.5; }
+.hero .heroAction {
+  min-width: 190px;
+  min-height: 56px;
+  margin-top: 28px;
+  padding: 14px 24px;
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 1.05rem;
+  font-weight: 700;
+}
+.hero .heroAction:hover { border-color: var(--accent-hover); background: var(--accent-hover); color: var(--on-accent); }
 
 .story .chapter {
   position: relative;

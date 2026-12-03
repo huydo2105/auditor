@@ -1,3 +1,5 @@
+import Link from "next/link";
+import { ArrowRight } from "lucide-react";
 import { BrandMark } from "@/components/brand/brand-mark";
 import { DossierDiagram, PathsDiagram } from "@/components/landing/auditor-diagrams";
 import { AuditorStoryBehavior } from "@/components/landing/auditor-story-behavior";
@@ -13,6 +15,9 @@ export default function HomePage() {
         <section className={`site-shell ${styles.hero}`} aria-labelledby="hero-title">
           <h1 id="hero-title">Find the vulnerability.<br /><em>Verify the proof.</em></h1>
           <p>Auditor connects DeFi teams with independent security researchers.</p>
+          <Link href="/get-started" className={`site-action focus-ring ${styles.heroAction}`}>
+            Get started <ArrowRight size={19} aria-hidden="true" />
+          </Link>
         </section>
         <section className={`site-shell story-section ${styles.chapter}`} aria-labelledby="paths-title">
           <div className={styles.chapterMarker} aria-hidden="true"><BrandMark size={24} /></div>

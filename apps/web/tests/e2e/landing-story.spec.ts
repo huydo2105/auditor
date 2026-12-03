@@ -5,6 +5,7 @@ test.setTimeout(60_000);
 test("landing diagrams show Concordium attribution and conditional x402 settlement", async ({ page }) => {
   await page.goto("/", { waitUntil: "domcontentloaded" });
   await expect(page.getByRole("heading", { level: 1, name: /Find the vulnerability.*Verify the proof/i })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Get started" })).toHaveAttribute("href", "/get-started");
   const paths = page.getByRole("img", { name: /registered Concordium agent identity/ });
   const dossier = page.getByRole("img", { name: /example private report dossier/i });
   for (const diagram of [paths, dossier]) {
@@ -16,6 +17,13 @@ test("landing diagrams show Concordium attribution and conditional x402 settleme
   await expect(dossier.getByText("x402 payment reward", { exact: true })).toBeVisible();
   await expect(dossier.getByText("Human-approved settlement where configured")).toBeVisible();
   await expect(page.getByRole("link", { name: /Explore the workflow|Open PoC verifier|I want to audit|I have a smart contract to audit/i })).toHaveCount(0);
+});
+
+test("landing Get started opens opportunities", async ({ page }) => {
+  await page.goto("/", { waitUntil: "domcontentloaded" });
+  await page.getByRole("link", { name: "Get started" }).click();
+  await expect(page).toHaveURL(/\/get-started$/);
+  await expect(page.getByRole("heading", { name: /opportunities/i }).first()).toBeVisible();
 });
 
 for (const width of [1440, 390, 320]) {
