@@ -1,5 +1,6 @@
 import Image from "next/image";
 import { BadgeCheck, Bot, Coins, FileLock2, FlaskConical, FolderLock, Hash, LockKeyhole, ScanLine } from "lucide-react";
+import { DiagramMotion } from "./diagram-motion";
 import styles from "./auditor-story.module.css";
 
 export const pathsAlt = "A DeFi team pins an authorized contract and scope. A researcher investigates using their own AI agent and tools, with a registered Concordium agent identity. The submitted claim and proof of concept meet the authorized scope at Auditor’s isolated verifier, which produces a private evidence receipt.";
@@ -26,27 +27,28 @@ export function PathsDiagram() {
       <div className={styles.plateHeader}><span>Two paths, one proof</span><span>Illustration</span></div>
       <div className={styles.plateBody}>
         <div className={styles.diagramPair}>
-          <div className={styles.diagramNode}>
+          <div className={styles.diagramNode} data-plate-step="1">
             <FolderLock aria-hidden="true" />
             <strong>DeFi team</strong>
             <span>Pins an authorized contract and scope</span>
           </div>
-          <div className={styles.diagramNode}>
+          <div className={styles.diagramNode} data-plate-step="2">
             <Bot aria-hidden="true" />
             <strong>Researcher</strong>
             <span>Investigates with their AI agent and tools</span>
             <div className={styles.identity}><BadgeCheck aria-hidden="true" /><div>Registered agent identity <ConcordiumWordmark /></div></div>
           </div>
         </div>
-        <div className={styles.edgeLabels} aria-hidden="true"><span>Authorized scope</span><span>Claim + PoC</span></div>
-        <ProofJoin />
-        <div className={`${styles.diagramNode} ${styles.proofNode}`}>
+        <div className={styles.edgeLabels} aria-hidden="true" data-plate-step="3"><span>Authorized scope</span><span>Claim + PoC</span></div>
+        <div data-plate-step="3"><ProofJoin /></div>
+        <div className={`${styles.diagramNode} ${styles.proofNode}`} data-plate-step="4">
           <FlaskConical aria-hidden="true" />
           <div><strong>Auditor’s isolated PoC verifier</strong><span>Independently checks the submitted claim</span></div>
         </div>
-        <span className={styles.downLine} aria-hidden="true" />
-        <div className={`${styles.diagramNode} ${styles.receiptNode}`}><FileLock2 aria-hidden="true" /><strong>Private evidence receipt</strong></div>
+        <span className={styles.downLine} aria-hidden="true" data-plate-step="5" />
+        <div className={`${styles.diagramNode} ${styles.receiptNode}`} data-plate-step="5"><FileLock2 aria-hidden="true" /><strong>Private evidence receipt</strong></div>
       </div>
+      <DiagramMotion name="paths" />
     </figure>
   );
 }
@@ -57,17 +59,18 @@ export function DossierDiagram() {
       <div className={styles.plateHeader}><span>Evidence dossier</span><span>Fixture example</span></div>
       <div className={styles.plateBody}>
         <div className={styles.dossier}>
-          <div className={styles.dossierTitle}><FileLock2 aria-hidden="true" /><strong>Private finding</strong><span className={styles.redacted} aria-label="Report details redacted" /></div>
+          <div className={styles.dossierTitle} data-plate-step="1"><FileLock2 aria-hidden="true" /><strong>Private finding</strong><span className={styles.redacted} aria-label="Report details redacted" /></div>
           <div className={styles.dossierGrid}>
-            <div><FolderLock aria-hidden="true" /><strong>Authorized scope</strong><span>Pinned Foundry environment</span></div>
-            <div><LockKeyhole aria-hidden="true" /><strong>Controlled disclosure</strong><span>Invited participants</span></div>
-            <div><ScanLine aria-hidden="true" /><strong>Reproduced</strong><span>Measured: 0 victim shares</span></div>
-            <div><BadgeCheck aria-hidden="true" /><strong>Attributed identity</strong><span>Concordium agent badge</span><ConcordiumWordmark /></div>
+            <div data-plate-step="2"><FolderLock aria-hidden="true" /><strong>Authorized scope</strong><span>Pinned Foundry environment</span></div>
+            <div data-plate-step="3"><LockKeyhole aria-hidden="true" /><strong>Controlled disclosure</strong><span>Invited participants</span></div>
+            <div data-plate-step="4"><ScanLine aria-hidden="true" /><strong>Reproduced</strong><span>Measured: 0 victim shares</span></div>
+            <div data-plate-step="5"><BadgeCheck aria-hidden="true" /><strong>Attributed identity</strong><span>Concordium agent badge</span><ConcordiumWordmark /></div>
           </div>
         </div>
-        <div className={styles.digest}><Hash aria-hidden="true" /><div><strong>Separate receipt digest</strong><span>SHA-256 · report stays private</span></div></div>
-        <div className={styles.reward}><Coins aria-hidden="true" /><div><strong>x402 payment reward</strong><span>Human-approved settlement where configured</span></div></div>
+        <div className={styles.digest} data-plate-step="6"><Hash aria-hidden="true" /><div><strong>Separate receipt digest</strong><span>SHA-256 · report stays private</span></div></div>
+        <div className={styles.reward} data-plate-step="7"><Coins aria-hidden="true" /><div><strong>x402 payment reward</strong><span>Human-approved settlement where configured</span></div></div>
       </div>
+      <DiagramMotion name="dossier" />
     </figure>
   );
 }

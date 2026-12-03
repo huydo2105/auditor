@@ -7,12 +7,14 @@ const workflows = [
   {
     id: "researcher",
     label: "Researcher flow",
-    description: "Read the authorized scope, bring your own agent, submit a claim and PoC, then inspect private evidence.",
+    description: "",
+    alt: "Researcher workflow from authorized scope and own agent through PoC submission, private evidence, and optional human-approved payout.",
   },
   {
     id: "team",
     label: "DeFi team flow",
-    description: "Authorize a program, invite researchers, review private evidence, and retest the patch.",
+    description: "",
+    alt: "DeFi team workflow from program scope and researcher invitation through private triage, patch retest, and optional human-approved reward.",
   },
 ] as const;
 
@@ -67,13 +69,12 @@ export function WorkflowTabs() {
           >
             <h3 className={styles.workflowFallbackTitle}>{workflow.label}</h3>
             <picture key={active === index ? "active" : "inactive"}>
-              <source media="(prefers-reduced-motion: reduce) and (max-width: 640px)" srcSet={`${base}-mobile.png`} />
               <source media="(prefers-reduced-motion: reduce)" srcSet={`${base}.png`} />
-              <source media="(max-width: 640px)" srcSet={`${base}-mobile.gif`} />
               {/* A native picture keeps animation and reduced-motion source selection with JavaScript disabled. */}
-              <img src={`${base}.gif`} width={960} height={540} loading="lazy" decoding="async" alt={`Illustrated ${workflow.label.toLowerCase()}. ${workflow.description}`} />
+              <img src={`${base}.gif`} width={1000} height={1003} loading={active === index ? "eager" : "lazy"} decoding="async" alt={workflow.alt} />
             </picture>
-            <p>{workflow.description}</p>
+            <a href={`${base}.gif`} target="_blank" rel="noopener noreferrer">Open full-size animation</a>
+            {workflow.description && <p>{workflow.description}</p>}
           </div>
         );
       })}

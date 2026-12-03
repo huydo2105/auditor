@@ -10,11 +10,15 @@ export default function HomePage() {
     <main id="main">
       <div className={styles.story} id="auditor-story">
         <AuditorStoryBehavior />
-        <section className={`site-shell story-section ${styles.chapter}`} aria-labelledby="hero-title">
+        <section className={`site-shell ${styles.hero}`} aria-labelledby="hero-title">
+          <h1 id="hero-title">Find the vulnerability.<br /><em>Verify the proof.</em></h1>
+          <p>Auditor connects DeFi teams with independent security researchers.</p>
+        </section>
+        <section className={`site-shell story-section ${styles.chapter}`} aria-labelledby="paths-title">
           <div className={styles.chapterMarker} aria-hidden="true"><BrandMark size={24} /></div>
           <div className={styles.split} data-story-reveal>
             <div className={styles.copy}>
-              <h1 id="hero-title">Researchers find the issue. <em>Auditor verifies the proof.</em></h1>
+              <h2 id="paths-title">Two paths, one proof.</h2>
               <p>DeFi teams set the boundaries. Researchers bring their own tools. Auditor independently checks submitted proofs of concept.</p>
             </div>
             <PathsDiagram />
