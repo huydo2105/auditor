@@ -1,70 +1,49 @@
-import Link from "next/link";
-import { ArrowRight } from "lucide-react";
+import { BrandMark } from "@/components/brand/brand-mark";
+import { DossierDiagram, PathsDiagram } from "@/components/landing/auditor-diagrams";
+import { AuditorStoryBehavior } from "@/components/landing/auditor-story-behavior";
 import { HomeFaq } from "@/components/landing/home-faq";
-import { WorkflowVideoCard } from "@/components/landing/workflow-video-card";
-
-const steps = [
-  {
-    label: "Authorize", title: "Teams define the audit scope.",
-    description: "Pin the source and rules, invite researchers, review private evidence, and retest the patch.",
-    points: [],
-    visual: (
-      <WorkflowVideoCard
-        src="/workflows/team-workflow.gif"
-        mobileSrc="/workflows/team-workflow-mobile.gif"
-        posterSrc="/workflows/team-workflow.png"
-        mobilePosterSrc="/workflows/team-workflow-mobile.png"
-        ariaLabel="Illustrated DeFi team workflow: authorize a program, invite researchers, review evidence, and retest the patch"
-        replayLabel="Replay DeFi team workflow animation"
-      />
-    ),
-  },
-  {
-    label: "Investigate", title: "Researchers bring an agent.",
-    description: "Read the authorized scope, investigate with your tools, submit a claim and PoC, then inspect the verifier's evidence.",
-    points: [],
-    visual: (
-      <WorkflowVideoCard
-        src="/workflows/researcher-workflow.gif"
-        mobileSrc="/workflows/researcher-workflow-mobile.gif"
-        posterSrc="/workflows/researcher-workflow.png"
-        mobilePosterSrc="/workflows/researcher-workflow-mobile.png"
-        ariaLabel="Illustrated researcher workflow: read the scope, use your own agent, submit a PoC, and inspect private evidence"
-        replayLabel="Replay security researcher workflow animation"
-      />
-    ),
-  },
-  {
-    label: "Verify", title: "Check the claim.",
-    description: "Auditor sends a reviewed PoC reference to an isolated Foundry worker, then returns a verdict and private evidence receipt.",
-    points: [],
-    visual: (
-      <WorkflowVideoCard
-        src="/workflows/verify-real-concordium-badge.gif"
-        ariaLabel="Verification workflow: attaching Concordium Agent #1067 badge and verifying the PoC in isolated Foundry"
-        replayLabel="Replay verification workflow animation"
-      />
-    ),
-  },
-] as const;
+import { WorkflowTabs } from "@/components/landing/workflow-tabs";
+import styles from "@/components/landing/auditor-story.module.css";
 
 export default function HomePage() {
-  return <main id="main">
-    <section className="landing-hero site-shell" aria-labelledby="hero-title">
-      <h1 id="hero-title">Find the vulnerability.<br /><em>Verify the proof.</em></h1>
-      <p className="landing-lead">Auditor connects DeFi teams with independent security researchers.</p>
-      <Link href="/get-started" className="site-action site-action-dark landing-hero-cta focus-ring">Get started <ArrowRight size={18} aria-hidden="true" /></Link>
-    </section>
+  return (
+    <main id="main">
+      <div className={styles.story} id="auditor-story">
+        <AuditorStoryBehavior />
+        <section className={`site-shell story-section ${styles.chapter}`} aria-labelledby="hero-title">
+          <div className={styles.chapterMarker} aria-hidden="true"><BrandMark size={24} /></div>
+          <div className={styles.split} data-story-reveal>
+            <div className={styles.copy}>
+              <h1 id="hero-title">Researchers find the issue. <em>Auditor verifies the proof.</em></h1>
+              <p>DeFi teams set the boundaries. Researchers bring their own tools. Auditor independently checks submitted proofs of concept.</p>
+            </div>
+            <PathsDiagram />
+          </div>
+        </section>
 
-    <div id="how-it-works" className="story-stack">
-      {steps.map((step, index) => <section key={step.label} className={"story-section " + (index % 2 ? "story-reverse" : "")} aria-labelledby={"story-" + step.label.toLowerCase()}>
-        <div className="site-shell story-grid story-grid-video">
-          <div className="story-copy"><h2 id={"story-" + step.label.toLowerCase()}>{step.title}</h2><p>{step.description}</p><ul>{step.points.map(point => <li key={point}><span aria-hidden="true">↗</span>{point}</li>)}</ul></div>
-          <div className="story-visual story-visual-editor">{step.visual}</div>
-        </div>
-      </section>)}
-    </div>
-  
-    <HomeFaq />
-  </main>;
+        <section className={`site-shell story-section ${styles.chapter}`} aria-labelledby="evidence-title">
+          <div className={styles.chapterMarker} aria-hidden="true"><BrandMark size={24} /></div>
+          <div className={`${styles.split} ${styles.reversed}`} data-story-reveal>
+            <div className={styles.copy}>
+              <h2 id="evidence-title">Evidence a team can act on.</h2>
+              <p>See what was tested, under which conditions, and who submitted it. Keep the report private and its digest separate.</p>
+            </div>
+            <DossierDiagram />
+          </div>
+        </section>
+
+        <section className={`site-shell story-section ${styles.chapter}`} id="how-it-works" aria-labelledby="workflow-title">
+          <div className={styles.chapterMarker} aria-hidden="true"><BrandMark size={24} /></div>
+          <div data-story-reveal>
+            <div className={`${styles.copy} ${styles.workflowIntro}`}>
+              <h2 id="workflow-title">How it works</h2>
+              <p>Illustrated workflows for researchers and DeFi teams.</p>
+            </div>
+            <WorkflowTabs />
+          </div>
+        </section>
+      </div>
+      <HomeFaq />
+    </main>
+  );
 }
