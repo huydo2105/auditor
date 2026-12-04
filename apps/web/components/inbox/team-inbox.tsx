@@ -5,6 +5,7 @@ import { Award, Bot, CheckCircle2, Coins, FileCode2, FolderOpen, FileText, Inbox
 import { ProjectTables } from "@/components/profile/project-tables";
 import { FindingsTable } from "@/components/profile/findings-table";
 import { ensureWalletSession } from "@/lib/wallet-session";
+import { CommitmentCoSign, type ResearcherSignature } from "@/components/inbox/commitment-cosign";
 
 type FilterCategory = "all" | "new_finding" | "status_change" | "payment" | "badge";
 type WorkspaceView = "inbox" | "projects" | "findings";
@@ -70,6 +71,8 @@ type InboxSubmission = {
     tools?: string;
   };
   advisoryNotes: AdvisoryNote[];
+  commitment?: { digest: string } | null;
+  researcherSignature?: ResearcherSignature | null;
   triage: { decision: TriageDecision; rationale: string; decidedBy: string; decidedAt: string } | null;
   jobs: InboxJob[];
   patchRetestJobs: InboxJob[];
@@ -562,6 +565,10 @@ export function TeamInbox({ embedded = false }: { embedded?: boolean } = {}) {
                         {activeSubmission.authorId} · target {(activeSubmission.targetRevision ?? activeSubmission.targetSha256 ?? "").slice(0, 16)}…
                         {activeSubmission.pocFileName ? ` · PoC ${activeSubmission.pocFileName}` : ""}
                       </p>
+                      <CommitmentCoSign programId={activeSubmission.programId} submissionId={activeSubmission.id}
+                        authorId={activeSubmission.authorId} commitmentDigest={activeSubmission.commitment?.digest}
+                        researcherSignature={activeSubmission.researcherSignature} walletAccount={walletAccount}
+                        csrfToken={csrfToken} onSigned={() => void loadInbox(false)} />
                     </div>
                   </li>
 

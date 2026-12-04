@@ -632,3 +632,65 @@ test("lifecycle anchoring without a configured Concordium signer records no fake
     await close();
   }
 });
+
+test("researcher co-signs the submission commitment from their own wallet (Issue #71)", async () => {
+  const researcherWallet = makeWalletIdentity(0x63);
+  identities.set(researcherWallet.account, researcherWallet.accountInfo);
+  const chainTxs = new Map();
+  const { apiOrigin, close } = await startArbitraryTestServer(undefined, {
+    anchorService: {
+      isConfigured: () => true,
+      anchorReceipt: async () => ({ anchored: false }),
+      anchorRegisterData: async encoded => {
+        const txHash = createHash("sha256").update(`platform:${encoded}`).digest("hex");
+        return { anchored: true, txHash, explorerUrl: `https://testnet.ccdscan.io/?dhash=${txHash}`, anchoredAt: "2026-12-02T00:00:00.000Z" };
+      },
+      readRegisteredData: async txHash => chainTxs.get(txHash) ?? { txHash, finalized: false, data: null, sender: null },
+    },
+  });
+  try {
+    const teamCreds = await loginWallet(apiOrigin, owner);
+    const program = await createTeamArbitraryProgram(apiOrigin, teamCreds,
+      { invitedResearcherAccounts: [researcherWallet.account], invitedAgentBadges: [] });
+    const researcherCreds = await loginWallet(apiOrigin, researcherWallet);
+    const rHeaders = { origin: ORIGIN, cookie: researcherCreds.cookie, "x-auditor-csrf": researcherCreds.csrf, "content-type": "application/json" };
+    const subRes = await fetch(`${apiOrigin}/v1/programs/${program.id}/submissions`, {
+      method: "POST", headers: { ...rHeaders, "idempotency-key": "cosign-sub-1" },
+      body: JSON.stringify({ targetRevision: TARGET_COMMIT, report: VALID_REPORT, pocFileName: "ReentrancyVaultTest.t.sol", pocSource: VALID_POC }),
+    });
+    assert.equal(subRes.status, 201);
+    const sub = await subRes.json();
+    const anchors = await (await fetch(`${apiOrigin}/v1/programs/${program.id}/submissions/${sub.id}/anchors`, { headers: { cookie: researcherCreds.cookie } })).json();
+    const commitmentPayload = anchors.finding.find(entry => entry.kind === "sub").payload;
+    const cosign = (txHash, headers = rHeaders) => fetch(`${apiOrigin}/v1/programs/${program.id}/submissions/${sub.id}/commitment-signature`,
+      { method: "POST", headers, body: JSON.stringify({ txHash }) });
+
+    const notFinal = "1".repeat(64);
+    assert.equal((await cosign(notFinal)).status, 409, "unknown / not finalized tx");
+    const wrongSender = "2".repeat(64);
+    chainTxs.set(wrongSender, { txHash: wrongSender, finalized: true, sender: owner.account, data: commitmentPayload });
+    assert.equal((await cosign(wrongSender)).status, 403, "tx signed by a different account");
+    const wrongData = "3".repeat(64);
+    chainTxs.set(wrongData, { txHash: wrongData, finalized: true, sender: researcherWallet.account, data: commitmentPayload.replace('"k":"sub"', '"k":"rcpt"') });
+    assert.equal((await cosign(wrongData)).status, 400, "registered bytes differ from the commitment");
+    const teamHeaders = { origin: ORIGIN, cookie: teamCreds.cookie, "x-auditor-csrf": teamCreds.csrf, "content-type": "application/json" };
+    const good = "4".repeat(64);
+    chainTxs.set(good, { txHash: good, finalized: true, sender: researcherWallet.account, data: commitmentPayload, blockHash: "b".repeat(64) });
+    assert.equal((await cosign(good, teamHeaders)).status, 404, "the team cannot co-sign on the researcher's behalf");
+    assert.equal((await cosign("not-a-hash")).status, 400);
+
+    const ok = await cosign(good);
+    assert.equal(ok.status, 201);
+    const { researcherSignature } = await ok.json();
+    assert.equal(researcherSignature.sender, researcherWallet.account);
+    assert.equal(researcherSignature.payloadSha256, anchors.finding[0].payloadSha256);
+    assert.equal((await cosign(good)).status, 409, "already co-signed");
+
+    // The team sees the co-signature in its inbox.
+    const inbox = await (await fetch(`${apiOrigin}/v1/inbox`, { headers: { cookie: teamCreds.cookie } })).json();
+    assert.ok(inbox.items.some(item => item.id === `cosign:${sub.id}`));
+    assert.equal(inbox.submissions.find(item => item.id === sub.id).researcherSignature.txHash, good);
+  } finally {
+    await close();
+  }
+});
