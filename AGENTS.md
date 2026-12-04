@@ -44,3 +44,9 @@ MVP is only complete after: (a) two-button homepage and distinct DeFi team/resea
 - Use the **icon-only Auditor vector mark** (available on PR #37) in the header and app icon. No visible text logo/letter-V placeholder; keep accessible name for the home link.
 - Issue #39 adds an accessible interactive and scroll-assisted **Authorize → Investigate → Verify** explanation. See `docs/INTERACTIVE_LANDING.md`.
 - Do not merge PR #37 automatically or start Issue #38 before the owner's explicit approval. Migration must not change trusted Foundry worker, receipt hashes or API auth contracts.
+
+## UI work: no-slop-ui rules (adopted 2026-12-02)
+- Before any visible UI change in `apps/web`, read `.claude/skills/no-slop-ui/SKILL.md` and `references/banned-patterns.md` (Claude Code also loads it as the `no-slop-ui` skill). Precedence and the pinned upstream commit are in `.claude/skills/no-slop-ui/SOURCE.md`.
+- Every UI PR includes a filled `examples/review-checklist.md` verdict (PASS / REVISE / ESCALATE). Two or more failed checks, or any hard ban, means revise before review.
+- Security wording, accessibility, existing CSS tokens and the Next.js/Tailwind stack win over the skill; record any ESCALATE trade-off in the PR.
+- Motion: colour/border/opacity only, 100–200ms (scroll reveals ≤ 300ms opacity). No hover transforms, translate/scale entrances, gradients, glow, blur shadows, pill buttons, radii above 12px, eyebrow labels or uppercase-tracked labels.

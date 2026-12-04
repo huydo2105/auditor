@@ -6,12 +6,12 @@ const read = path => readFileSync(new URL(path, import.meta.url), "utf8");
 
 test("homepage shows the workflow and dedicated leaderboard remains illustrative", () => {
   const home = read("./app/page.tsx");
-  assert.match(home, /Find the vulnerability/);
-  assert.match(home, /href="\/get-started"/);
-  assert.match(home, /story-stack/);
-  assert.match(home, /Authorize/);
-  assert.match(home, /Investigate/);
-  assert.match(home, /WorkflowVideoCard/);
+  assert.match(home, /Researchers find the issue/);
+  assert.match(home, /Evidence a team can act on/);
+  assert.match(home, /<PathsDiagram \/>/);
+  assert.match(home, /<DossierDiagram \/>/);
+  assert.match(home, /<WorkflowTabs \/>/);
+  assert.doesNotMatch(home, /Explore the workflow|Why teams use Auditor|Open PoC verifier|I have a smart contract to audit|I want to audit/i);
   assert.match(home, /HomeFaq/);
   const board = read("./app/leaderboard/page.tsx");
   assert.match(board, /Leaderboard/);

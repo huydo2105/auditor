@@ -2,6 +2,12 @@
 **Decision:** 2026-11-11 | Target after standard Next/Tailwind migration, Issue #39.
 **Purpose:** users and hackathon judges should understand the two-sided product in under 30 seconds and be able to explore it without accounts or wallet setup.
 
+## Landing revision in PR #88
+
+The page has three parts: Auditor’s independent verification, an example private evidence dossier, and workflow figures in Researcher and DeFi team tabs. Both figures are available without JavaScript. Reduced-motion mode uses the existing static posters. Opportunities and program creation remain reachable from the site navigation and footer.
+
+The Concordium wordmark identifies the illustrated agent badge. The dossier uses a documented local fixture result. Its separate x402 row describes human-approved settlement where configured. The page shows no live wallet activity, job output, or payout.
+
 ## Inspiration and transferable mechanisms
 - **Stripe Payment Links** (https://stripe.com/payments/payment-links): brief visual 3-step How It Works, followed by a **configurable interactive demo** on the same page. *Transfer:* each Auditor stage should be clickable and change the visible example UI, not just open more text.
 - **Linear Start Guide** (https://linear.app/docs/start-guide): visitors can explore a demo workspace before signing up. *Transfer:* demo program and verifier preview are publicly discoverable, while authorized operations remain gated.
@@ -23,10 +29,10 @@
 5. **Short final CTA:** "See the verified result" -> `/verify`, no sales funnel, wallet prompt or sign-up wall.
 
 ## Animation choreography
-- **On scroll:** section titles reveal with <= 16px translateY and opacity over 250–450ms; stagger role cards <=80ms if necessary. Keep body paragraphs visible by default for reduced-motion/no-JS.
+- **On scroll:** sections reveal with an **opacity-only** fade of <= 300ms (no translate/scale; updated 2026-12-02 for no-slop-ui, see `.claude/skills/no-slop-ui/SOURCE.md`); no staggered cascades. Keep body paragraphs visible by default for reduced-motion/no-JS.
 - **Sticky storyboard:** right preview stays sticky on desktop during three left stages; active stage changes with scroll progress or accessible click. On mobile, put the step buttons above the active panel and remove sticky.
 - **Connector animation:** draw a single SVG connection path from owner -> agent -> verifier when stage changes, 300–450ms; static line for reduced-motion.
-- **Role-card hover:** 2px translateY and gentle border-color transition; focus-visible ring.
+- **Role-card hover:** border-color change only (no translate); focus-visible ring.
 - **Header:** lightweight translucency/border state after first section, never intrusive disappearing nav.
 - **Evidence reveal:** when the `Verify` illustrative stage enters, a compact verdict panel appears; no terminal-code rain, particle effect, excessive parallax, loading timers, fake scan progress or autoplay financial counters.
 - **Route transition:** <= 180ms opacity for non-critical page navigation only; no delayed job status or blocked form.

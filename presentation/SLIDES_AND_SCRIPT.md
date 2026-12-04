@@ -1,3 +1,7 @@
+# Superseded slide script — use [AUDITOR_DEMO_SLIDES.md](AUDITOR_DEMO_SLIDES.md)
+
+This older draft contains outdated branding and claims that need fresh evidence. It is retained for reference only.
+
 # VeriPoC — 3-Minute Hackathon Pitch Deck & Script
 
 **Target Duration:** 3:00 (8 concise slides, visual-first, ~20–25 seconds per slide)  

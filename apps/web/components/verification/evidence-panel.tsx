@@ -19,18 +19,18 @@ export function EvidencePanel({ job, fixture, copied, onCopy }: { job: Job | nul
     <Card className="p-5 md:p-7">
       <p className="mb-5 text-sm leading-relaxed text-muted">This private receipt binds the reviewed fixture, environment and returned verdict. The digest is local only; no Concordium transaction is claimed.</p>
       <dl className="grid gap-x-6 md:grid-cols-2">
-        <Fact label="JOB ID" value={job?.id ?? "No job submitted"} mono />
-        <Fact label="EXECUTION STATUS" value={status} />
-        <Fact label="CLAIM" value={claim} />
-        <Fact label="TARGET / FIXTURE" value={fixture ? `${FIXTURES[fixture].contract} / ${fixture}` : empty} />
-        <Fact label="INVARIANT OUTCOME" value={receipt?.invariant ? `${receipt.invariant.passed ? "Passed" : "Not passed"} / ${receipt.invariant.name ?? "Unnamed"}` : "Not evaluated"} />
-        <Fact label="ENVIRONMENT / CHAIN" value={receipt?.chain?.chainId ? `Chain ${receipt.chain.chainId}, block ${receipt.chain.forkBlock ?? "local"}` : "Local EVM; no fork"} />
-        <Fact label="WORKER IMAGE ID" value={receipt?.input?.imageId ?? empty} mono />
-        <Fact label="SOURCE INPUT SHA-256" value={receipt?.input?.sourceSha256 ?? empty} mono />
-        <Fact label="TOOL VERSIONS" value={receipt?.tools ? `Forge ${receipt.tools.forge ?? "?"} / solc ${receipt.tools.solc ?? "?"}` : empty} />
-        <Fact label="EXECUTION LOG SHA-256" value={receipt?.evidence?.executionLogSha256 ?? empty} mono />
+        <Fact label="Job ID" value={job?.id ?? "No job submitted"} mono />
+        <Fact label="Execution status" value={status} />
+        <Fact label="Claim" value={claim} />
+        <Fact label="Target / fixture" value={fixture ? `${FIXTURES[fixture].contract} / ${fixture}` : empty} />
+        <Fact label="Invariant outcome" value={receipt?.invariant ? `${receipt.invariant.passed ? "Passed" : "Not passed"} / ${receipt.invariant.name ?? "Unnamed"}` : "Not evaluated"} />
+        <Fact label="Environment / chain" value={receipt?.chain?.chainId ? `Chain ${receipt.chain.chainId}, block ${receipt.chain.forkBlock ?? "local"}` : "Local EVM; no fork"} />
+        <Fact label="Worker image ID" value={receipt?.input?.imageId ?? empty} mono />
+        <Fact label="Source input SHA-256" value={receipt?.input?.sourceSha256 ?? empty} mono />
+        <Fact label="Tool versions" value={receipt?.tools ? `Forge ${receipt.tools.forge ?? "?"} / solc ${receipt.tools.solc ?? "?"}` : empty} />
+        <Fact label="Execution log SHA-256" value={receipt?.evidence?.executionLogSha256 ?? empty} mono />
       </dl>
-      <div className="mt-4 rounded-lg border border-line bg-forest-soft p-4"><p className="mb-1 text-xs font-semibold text-forest">LOCAL PUBLIC HASH CANDIDATE</p><p className="mono-data mb-2 text-sm font-medium text-ink">{digest ?? "No receipt yet"}</p><p className="text-xs text-muted">Only a safe digest is suitable for a future public commitment. No on-chain anchor exists for this run.</p></div>
+      <div className="mt-4 rounded-lg border border-line bg-forest-soft p-4"><p className="mb-1 text-xs font-semibold text-forest">Local public hash candidate</p><p className="mono-data mb-2 text-sm font-medium text-ink">{digest ?? "No receipt yet"}</p><p className="text-xs text-muted">Only a safe digest is suitable for a future public commitment. No on-chain anchor exists for this run.</p></div>
       <details className="mt-5 border-t border-line pt-5"><summary className="focus-ring rounded text-sm font-semibold text-forest">Inspect private evidence JSON</summary><div className="pt-4"><p className="mb-3 text-sm text-muted">This JSON can contain exploit details. Copying places the complete result on your clipboard; share it only with authorized reviewers.</p><Button type="button" variant="outline" disabled={job?.state !== "finished"} onClick={onCopy}><Copy size={16} aria-hidden="true" />{copied}</Button><pre className="mono-data mt-4 max-h-96 overflow-auto rounded-lg border border-line bg-page p-4 text-xs leading-relaxed">{job?.state === "finished" ? JSON.stringify(job, null, 2) : "No finished evidence yet."}</pre></div></details>
       <p className="mt-5 border-t border-line pt-5 text-sm text-muted">A reproduced exploit is valid under tested conditions; it is not a mathematical proof of universal exploitability or automatic bounty eligibility.</p>
     </Card>

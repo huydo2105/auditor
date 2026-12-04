@@ -12,11 +12,8 @@ test("brand mark keeps its accessible home link and adapts to both themes", asyn
   const box = await brand.boundingBox();
   expect(box?.width).toBeGreaterThanOrEqual(44);
   expect(box?.height).toBeGreaterThanOrEqual(44);
-  const heroAction = page.getByRole("link", { name: "Get started" });
-  const actionBox = await heroAction.boundingBox();
-  expect(actionBox?.width).toBeGreaterThanOrEqual(260);
-  expect(actionBox?.height).toBeGreaterThanOrEqual(72);
-  expect(await heroAction.evaluate(element => parseFloat(getComputedStyle(element).fontSize))).toBeGreaterThanOrEqual(20);
+  await expect(page.getByRole("heading", { name: "Researchers find the issue. Auditor verifies the proof." })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Main navigation" }).getByRole("link", { name: "Opportunities" })).toHaveAttribute("href", "/get-started");
 
   if (await page.getByRole("button", { name: "Switch to light mode" }).isVisible()) {
     await page.getByRole("button", { name: "Switch to light mode" }).click();
@@ -78,7 +75,7 @@ test("authorized workspace uses the 4-step layout, requires a token, and fits mo
   await expect(page.getByTestId("finding-status")).toContainText("Draft only — not yet submitted");
   await expect(page.getByRole("button", { name: "Open authorized program" })).toBeDisabled();
   expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
-  await page.getByLabel("LOCAL PROGRAM TOKEN").fill("invalid-token");
+  await page.getByLabel("Local program token").fill("invalid-token");
   await page.getByRole("button", { name: "Open authorized program" }).click();
   await expect(page.getByTestId("program-error")).toContainText("verification API is unavailable", { timeout: 20000 });
   await expect(page.locator("#verification").getByRole("alert")).toContainText("verification API is unavailable");
@@ -111,7 +108,7 @@ test("reviewed vault opens only the supported local report flow", async ({ page 
   await expect(page).toHaveURL(/\/programs\/demo-vault$/);
   await expect(page.getByRole("navigation", { name: "Finding preparation steps" }).getByRole("button")).toHaveCount(4);
   await page.getByRole("button", { name: "Open protected program view" }).click();
-  await expect(page.getByLabel("LOCAL PROGRAM TOKEN")).toBeVisible();
+  await expect(page.getByLabel("Local program token")).toBeVisible();
   await expect(page.getByRole("button", { name: "Open authorized program" })).toBeDisabled();
   await page.goto("/submit-report");
   await expect(page.getByRole("heading", { name: /Turn an agent finding.*into evidence/ })).toBeVisible();
@@ -131,7 +128,7 @@ test("reviewed vault opens only the supported local report flow", async ({ page 
   await expect(page.locator("#verification").getByText("Awaiting run", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: /Verify PoC/ }).click();
   await expect(page.locator("#verification").getByRole("alert")).toContainText("Enter the local API token");
-  await page.getByLabel("LOCAL PROGRAM TOKEN").fill("invalid-test-token");
+  await page.getByLabel("Local program token").fill("invalid-test-token");
   await page.getByRole("button", { name: /Verify PoC/ }).click();
   await expect(page.locator("#verification").getByRole("alert")).toContainText(/verification API is unavailable|API token rejected/i, { timeout: 20000 });
   await expect(page.locator("#verification").getByText("Awaiting run", { exact: true })).toBeVisible();
@@ -431,7 +428,33 @@ test("profile refreshes saved programs when the wallet session changes", async (
   await page.evaluate(() => window.dispatchEvent(new CustomEvent("auditor:session-changed", { detail: { authenticated: true, account: "mock-team-account" } })));
   await expect(page.getByRole("table", { name: "Owned projects" })).toContainText("Saved vault");
   await expect(page.getByRole("table", { name: "Owned projects" })).not.toContainText("Invited review");
-  await expect(page.getByRole("link", { name: "Open Saved vault" })).toHaveAttribute("href", "/programs/11111111-1111-1111-1111-111111111111");
+  await page.route("**/v1/programs/11111111-1111-1111-1111-111111111111", route => route.fulfill({ status: 200,
+    contentType: "application/json", body: JSON.stringify({ program: { id: "11111111-1111-1111-1111-111111111111",
+      name: "Saved vault", ownerAccount: "mock-team-account", status: "active", visibility: "public",
+      verification: "not-configured", sourceUrl: "https://example.org/vault", sourceRevision: "a".repeat(40),
+      chain: "evm-local", permittedTargets: ["src/Vault.sol"], rules: "Review the vault", exclusions: "Other targets",
+      runLimit: 2 } }) }));
+  await page.route("**/v1/inbox", route => route.fulfill({ status: 200, contentType: "application/json",
+    body: JSON.stringify({ submissions: [
+      { id: "s1", programId: "11111111-1111-1111-1111-111111111111", programName: "Saved vault", authorId: "agent-1",
+        report: { title: "Share inflation", location: "Vault.sol" }, triage: null, jobs: [{ state: "finished", verdict: "reproduced" }] },
+      { id: "s2", programId: "99999999-9999-9999-9999-999999999999", programName: "Other", authorId: "agent-2",
+        report: { title: "Unrelated", location: "X.sol" }, triage: null, jobs: [] }] }) }));
+  const expand = page.getByRole("button", { name: "Expand details for Saved vault" });
+  await expect(expand).toHaveAttribute("aria-expanded", "false");
+  await expand.click();
+  const detail = page.getByRole("region", { name: "Saved vault details" });
+  await expect(detail).toContainText("Program ID (for MCP agents)");
+  await expect(detail).toContainText("src/Vault.sol");
+  await expect(detail.getByRole("link", { name: "Open full page" })).toHaveAttribute("href", "/programs/11111111-1111-1111-1111-111111111111");
+  await expect(detail.getByRole("button", { name: "Pause program" })).toBeVisible();
+  await expect(detail.getByRole("button", { name: /Set program invite-only/ })).toBeVisible();
+  await expect(detail.getByRole("tab", { name: /Findings/ })).toContainText("1");
+  await detail.getByRole("tab", { name: /Findings/ }).click();
+  await expect(detail.getByRole("table")).toContainText("Share inflation");
+  await detail.getByRole("tab", { name: "Details" }).click();
+  await page.getByRole("button", { name: "Collapse details for Saved vault" }).click();
+  await expect(detail).toHaveCount(0);
   await page.getByRole("tab", { name: "Invited" }).click();
   await expect(page.getByRole("table", { name: "Invited projects" })).toContainText("Invited review");
   await expect(page.getByRole("table", { name: "Invited projects" })).not.toContainText("Saved vault");
@@ -440,7 +463,7 @@ test("profile refreshes saved programs when the wallet session changes", async (
 test("legacy /verify operator console remains available", async ({ page }) => {
   await page.goto("/verify");
   await expect(page.getByRole("heading", { name: /Verify a.*PoC/ })).toBeVisible();
-  await expect(page.getByLabel("LOCAL API TOKEN")).toBeVisible();
+  await expect(page.getByLabel("Local API token")).toBeVisible();
   await expect(page.getByRole("button", { name: "Verify PoC", exact: true })).toBeVisible();
 });
 
@@ -526,18 +549,18 @@ test("Demo Vault wizard runs invited researcher verification and shows private e
       await expect(page.getByText("Unsent finding draft")).toBeVisible();
 
       // Operator token must be denied on program routes.
-      await page.getByLabel("LOCAL PROGRAM TOKEN").fill(operatorToken);
+      await page.getByLabel("Local program token").fill(operatorToken);
       await page.getByRole("button", { name: "Open authorized program" }).click();
       await expect(page.getByTestId("program-error")).toContainText("API token rejected");
 
       // Team token can open the program but cannot submit or run jobs.
-      await page.getByLabel("LOCAL PROGRAM TOKEN").fill(teamToken);
+      await page.getByLabel("Local program token").fill(teamToken);
       await page.getByRole("button", { name: /Verify PoC/ }).click();
       await expect(page.locator("#verification").getByRole("alert")).toContainText("researcher role required");
       await expect(page.getByText(/Signed in locally as team/)).toBeVisible();
 
       // Invited researcher token submits the claim and runs the vulnerable fixture.
-      await page.getByLabel("LOCAL PROGRAM TOKEN").fill(researcherToken);
+      await page.getByLabel("Local program token").fill(researcherToken);
       await page.getByRole("button", { name: /Verify PoC/ }).click();
       await expect(page.getByTestId("finding-status")).toContainText("Real worker verdict returned — Reproduced", { timeout: 10_000 });
       await expect(page.locator("#verification")).toContainText("Reproduced");
@@ -566,7 +589,7 @@ test("Demo Vault wizard runs invited researcher verification and shows private e
       await expect(teamPage.getByRole("navigation", { name: "Finding preparation steps" }).getByRole("button")).toHaveCount(4);
       await expect(teamPage.getByRole("heading", { name: "Know what you may investigate." })).toBeVisible();
       await teamPage.getByRole("button", { name: /Verify evidence/ }).click();
-      await teamPage.getByLabel("LOCAL PROGRAM TOKEN").fill(teamToken);
+      await teamPage.getByLabel("Local program token").fill(teamToken);
       await teamPage.getByRole("button", { name: "Open authorized program" }).click();
 
       const protectedView = teamPage.getByRole("region", { name: "Protected program view" });

@@ -2,7 +2,10 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { ExternalLink, Globe, Inbox, Lock, Pause, Play } from "lucide-react";
 import { ensureWalletSession } from "@/lib/wallet-session";
+import { IconButton } from "@/components/ui/icon-button";
+import { FindingsTable } from "@/components/profile/findings-table";
 import { SEVERITY_META } from "@/components/journeys/program-draft";
 
 const severityColor = Object.fromEntries(SEVERITY_META.map(item => [item.id, item.color]));
@@ -37,6 +40,8 @@ export function SavedPrograms({ id, embedded = false }: { id?: string; embedded?
   const [checkingBadge, setCheckingBadge] = useState("");
   const [busy, setBusy] = useState(false);
   const [refresh, setRefresh] = useState(0);
+  const [view, setView] = useState<"details" | "findings">("details");
+  const [findings, setFindings] = useState<NonNullable<Parameters<typeof FindingsTable>[0]>["submissions"]>([]);
   useEffect(() => {
     let active = true;
     const paths = id ? [`/v1/programs/${id}`] : ["/v1/programs/mine", "/v1/programs/invited"];
@@ -50,6 +55,15 @@ export function SavedPrograms({ id, embedded = false }: { id?: string; embedded?
         setPrograms(results.flatMap(result => result.ok ? (id ? [result.data.program] : result.data.programs) : []));
       }).catch(() => { if (active) setError("The program API is unavailable."); })
       .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [id, refresh]);
+  useEffect(() => {
+    if (!id) return;
+    let active = true;
+    fetch("/v1/inbox", { credentials: "same-origin", cache: "no-store" })
+      .then(response => response.ok ? response.json() : null)
+      .then(data => { if (active && Array.isArray(data?.submissions)) setFindings(data.submissions.filter((row: { programId: string }) => row.programId === id)); })
+      .catch(() => {});
     return () => { active = false; };
   }, [id, refresh]);
   async function signIn() {
@@ -105,6 +119,24 @@ export function SavedPrograms({ id, embedded = false }: { id?: string; embedded?
     {!loading && !error && programs.length === 0 && <p>No accessible saved programs yet.</p>}
     <div className="grid gap-5">{programs.map(program => <article key={program.id} className="draft-preview">
       <h2>{program.name}</h2><p>Status: {program.status} · {program.visibility} scope · Verification: {program.verification}</p>
+      {id && <div className="program-panel-head">
+        <div className="program-panel-tabs" role="tablist" aria-label="Program sections">
+          <button type="button" role="tab" aria-selected={view === "details"} className="focus-ring" onClick={() => setView("details")}>Details</button>
+          <button type="button" role="tab" aria-selected={view === "findings"} className="focus-ring" onClick={() => setView("findings")}>Findings <span className="program-panel-count">{findings?.length ?? 0}</span></button>
+        </div>
+        <div className="program-panel-actions">
+          {session?.account === program.ownerAccount && program.status !== "closed" && <>
+            <IconButton label={program.status === "active" ? "Pause program" : "Resume program"} icon={program.status === "active" ? Pause : Play} disabled={busy}
+              onClick={() => updateProgram(program, "status", { status: program.status === "active" ? "paused" : "active" })} />
+            <IconButton label={program.visibility === "private" ? "Set program public (any CIS-8004 badge)" : "Set program invite-only (private)"} icon={program.visibility === "private" ? Globe : Lock} disabled={busy}
+              onClick={() => updateProgram(program, "visibility", { visibility: program.visibility === "private" ? "public" : "private" })} />
+          </>}
+          {session?.account === program.ownerAccount && <IconButton label="Review Findings in Inbox" icon={Inbox} href="/inbox" />}
+          {embedded && <IconButton label="Open full page" icon={ExternalLink} href={`/programs/${program.id}`} />}
+        </div>
+      </div>}
+      {id && view === "findings" && <FindingsTable embedded submissions={findings ?? []} />}
+      {(!id || view === "details") && <>
       <dl><div><dt>Program ID (for MCP agents)</dt><dd className="mono-data break-all">{program.id}</dd></div>
         <div><dt>Owner account</dt><dd className="break-all">{program.ownerAccount}</dd></div>
         <div><dt>Source</dt><dd className="break-all">{program.sourceUrl} at {program.sourceRevision}</dd></div>
@@ -171,20 +203,9 @@ export function SavedPrograms({ id, embedded = false }: { id?: string; embedded?
           </p>
         )}
       </div>}
-      {id && session?.account === program.ownerAccount && program.status !== "closed" && (
-        <div className="flex flex-wrap gap-3 mt-4">
-          <button type="button" className="site-action focus-ring" disabled={busy} onClick={() => updateProgram(program, "status", { status: program.status === "active" ? "paused" : "active" })}>
-            {program.status === "active" ? "Pause program" : "Resume program"}
-          </button>
-          <button type="button" className="report-secondary focus-ring" disabled={busy} onClick={() => updateProgram(program, "visibility", { visibility: program.visibility === "private" ? "public" : "private" })}>
-            {program.visibility === "private" ? "Set program public (any CIS-8004 badge)" : "Set program invite-only (private)"}
-          </button>
-          <Link href="/inbox" className="site-action site-action-dark focus-ring">Review Findings in Inbox</Link>
-        </div>
-      )}
+      </>}
       {!id && <Link href={`/programs/${program.id}`} className="site-action site-action-dark focus-ring">Open program</Link>}
     </article>)}</div>
-    <Link href="/teams/new" className="back-link focus-ring">Create a program</Link>
   </>;
   return embedded ? content : <main id="main" className="site-shell draft-page">{content}</main>;
 }
