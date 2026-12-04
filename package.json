@@ -10,7 +10,7 @@
     "test": "node --test packages/slither-adapter/test.mjs",
     "scan:fixture": "node packages/slither-adapter/cli.mjs",
     "test:worker": "node --test workers/sandbox/test.mjs workers/sandbox/report.test.mjs workers/sandbox/arbitrary-runner.test.mjs",
-    "test:receipt": "node --test packages/core/receipt.test.mjs packages/core/concordium-anchor.test.mjs",
+    "test:receipt": "node --test packages/core/receipt.test.mjs packages/core/concordium-anchor.test.mjs packages/core/lifecycle-anchor.test.mjs",
     "run:worker": "node workers/sandbox/cli.mjs",
     "api:dev": "node apps/api/start.mjs",
     "mcp:agent": "node packages/agent-gateway/mcp-server.mjs",
@@ -20,7 +20,9 @@
     "web:build": "npm run build --workspace @auditor/web",
     "web:typecheck": "npm run typecheck --workspace @auditor/web",
     "web:lint": "npm run lint --workspace @auditor/web",
-    "test:web": "npm run test:unit --workspace @auditor/web"
+    "test:web": "npm run test:unit --workspace @auditor/web",
+    "verify:chain": "node scripts/verify-anchor-chain.mjs",
+    "anchor:demo": "node --env-file=.env scripts/anchor-lifecycle-demo.mjs"
   },
   "keywords": [],
   "author": "",

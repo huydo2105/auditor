@@ -6,7 +6,8 @@ const read = path => readFileSync(new URL(path, import.meta.url), "utf8");
 
 test("homepage shows the workflow and dedicated leaderboard remains illustrative", () => {
   const home = read("./app/page.tsx");
-  assert.match(home, /Researchers find the issue/);
+  assert.match(home, /Find the vulnerability/);
+  assert.match(home, /href="\/get-started"/);
   assert.match(home, /Evidence a team can act on/);
   assert.match(home, /<PathsDiagram \/>/);
   assert.match(home, /<DossierDiagram \/>/);

@@ -4,13 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Inbox, LogOut, SlidersHorizontal, UserRound, Wallet } from "lucide-react";
 import { toast } from "sonner";
+import { signInWithConcordium, type WalletSession } from "@/lib/wallet-session";
 
-export type WalletSession = {
-  authenticated: true;
-  account: string;
-  csrfToken: string;
-  expiresAt?: number;
-};
 
 function shortAddress(account: string): string {
   return account.length > 14 ? `${account.slice(0, 6)}…${account.slice(-4)}` : account;
@@ -18,7 +13,6 @@ function shortAddress(account: string): string {
 
 export function AccountMenu() {
   const [session, setSession] = useState<WalletSession | null>(null);
-  const [walletAccount, setWalletAccount] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -43,32 +37,6 @@ export function AccountMenu() {
     refreshSession();
     window.addEventListener("focus", refreshSession);
 
-    let cleanupWallet: (() => void) | undefined;
-    import("@concordium/browser-wallet-api-helpers")
-      .then(({ detectConcordiumProvider }) => detectConcordiumProvider(1500))
-      .then(async provider => {
-        if (!active) return;
-        if (typeof provider.getMostRecentlySelectedAccount === "function") {
-          const existing = await provider.getMostRecentlySelectedAccount().catch(() => undefined);
-          if (active && existing) setWalletAccount(existing);
-        }
-        const onAccountChanged = (nextAccount: string) => {
-          if (active) setWalletAccount(nextAccount || null);
-        };
-        const onAccountDisconnected = () => {
-          if (active) setWalletAccount(null);
-        };
-        if (typeof provider.on === "function") {
-          provider.on("accountChanged", onAccountChanged);
-          provider.on("accountDisconnected", onAccountDisconnected);
-          cleanupWallet = () => {
-            provider.removeListener?.("accountChanged", onAccountChanged);
-            provider.removeListener?.("accountDisconnected", onAccountDisconnected);
-          };
-        }
-      })
-      .catch(() => {});
-
     const onSessionChanged = (event: Event) => {
       const detail = (event as CustomEvent<WalletSession | null>).detail;
       if (active && !detail) {
@@ -77,7 +45,6 @@ export function AccountMenu() {
       }
       if (active && detail?.authenticated && typeof detail.account === "string") {
         setSession(detail);
-        setWalletAccount(detail.account);
       }
     };
     window.addEventListener("auditor:session-changed", onSessionChanged);
@@ -85,7 +52,6 @@ export function AccountMenu() {
     return () => {
       active = false;
       window.removeEventListener("focus", refreshSession);
-      cleanupWallet?.();
       window.removeEventListener("auditor:session-changed", onSessionChanged);
     };
   }, []);
@@ -115,30 +81,9 @@ export function AccountMenu() {
     setBusy(true);
     setError(null);
     try {
-      const { detectConcordiumProvider } = await import("@concordium/browser-wallet-api-helpers");
-      let provider;
-      try {
-        provider = await detectConcordiumProvider(2000);
-      } catch {
-        setError("Concordium Browser Wallet not detected. Install or unlock the extension to connect.");
-        return;
-      }
-      let account: string | undefined;
-      if (typeof provider.requestAccounts === "function") {
-        const accounts = await provider.requestAccounts();
-        account = accounts?.[0];
-      }
-      if (!account && typeof provider.connect === "function") {
-        account = await provider.connect();
-      }
-      if (!account) {
-        setError("No Concordium account was selected in the wallet.");
-        return;
-      }
-      setWalletAccount(account);
+      setSession(await signInWithConcordium());
     } catch (err) {
-      const message = err instanceof Error ? err.message : "Wallet connection was cancelled or failed.";
-      setError(message);
+      setError(err instanceof Error ? err.message : "Wallet sign-in was cancelled or failed.");
     } finally {
       setBusy(false);
     }
@@ -159,7 +104,6 @@ export function AccountMenu() {
         return;
       }
       setSession(null);
-      setWalletAccount(null);
       setMenuOpen(false);
       window.dispatchEvent(new CustomEvent("auditor:session-changed", { detail: null }));
     } catch {
@@ -171,49 +115,17 @@ export function AccountMenu() {
 
   return (
     <div ref={wrapRef} className="account-menu-wrap">
-      {!session && !walletAccount ? (
+      {!session ? (
         <button
           type="button"
           className="header-connect-btn focus-ring"
           onClick={connectConcordium}
           disabled={busy}
-          aria-label="Connect Concordium wallet"
+          aria-label="Connect Concordium wallet and sign in"
         >
           <Wallet size={15} aria-hidden="true" />
-          <span className="header-connect-label">{busy ? "Connecting…" : "Connect Concordium"}</span>
+          <span className="header-connect-label">{busy ? "Check your wallet…" : "Connect Concordium"}</span>
         </button>
-      ) : !session ? (
-        <div className="account-authed">
-          <button
-            type="button"
-            className="header-connect-btn focus-ring"
-            aria-expanded={menuOpen}
-            aria-label={`Connected wallet ${shortAddress(walletAccount!)}`}
-            onClick={() => setMenuOpen(open => !open)}
-          >
-            <Wallet size={15} aria-hidden="true" />
-            <span className="header-connect-label">{shortAddress(walletAccount!)}</span>
-          </button>
-          {menuOpen && (
-            <div className="account-dropdown" role="group" aria-label="Connected Concordium wallet">
-              <div className="account-dropdown-head">
-                <strong className="mono-data" data-testid="wallet-only-account">{shortAddress(walletAccount!)}</strong>
-                <span className="account-role-pill">Wallet connected</span>
-              </div>
-              <div className="account-dropdown-links">
-                <Link href="/profile" className="account-dropdown-item focus-ring" onClick={() => setMenuOpen(false)}><UserRound size={15} aria-hidden="true" /><span>Profile</span></Link>
-                <Link href="/inbox" className="account-dropdown-item focus-ring" onClick={() => setMenuOpen(false)}><Inbox size={15} aria-hidden="true" /><span>Inbox</span></Link>
-                <button type="button" className="account-dropdown-item focus-ring" aria-label="Disconnect wallet from this page" onClick={() => {
-                  setWalletAccount(null);
-                  setMenuOpen(false);
-                }}>
-                  <LogOut size={15} aria-hidden="true" />
-                  <span>Disconnect</span>
-                </button>
-              </div>
-            </div>
-          )}
-        </div>
       ) : (
         <div className="account-authed">
           <button

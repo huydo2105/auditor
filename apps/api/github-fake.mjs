@@ -35,4 +35,3 @@ export function fakeGitHub({ validCode = "good-code-1234", token = "gho_secret_t
   };
   return { fetchImpl, calls, token, validCode, SHA };
 }
-

@@ -1038,6 +1038,12 @@ html { scroll-padding-top: 96px; }
   }
 }
 
+/* Issue #71: researcher co-signed commitment */
+.cosign { display: grid; gap: 8px; margin-top: 8px; }
+.cosign p { margin: 0; }
+.cosign .site-action { justify-self: start; min-height: 38px; font-size: .84rem; }
+.cosign-ok { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; color: var(--accent); font-size: .86rem; }
+.cosign-pending { color: var(--muted, inherit); font-size: .84rem; }
 /* Issue #70: GitHub source picker */
 .github-picker { display: grid; gap: 14px; margin-bottom: 22px; padding: 18px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface, var(--page)); }
 .github-picker-muted { display: flex; gap: 10px; align-items: flex-start; color: var(--muted, inherit); font-size: .9rem; }

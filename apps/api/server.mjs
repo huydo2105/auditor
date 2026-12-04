@@ -15,6 +15,9 @@ import { generateAgentSetup, validateAgentSetupInput } from "./agent-setup.mjs";
 import { buildInboxPayload, validateAdvisoryNote, validateTriageDecision } from "./triage.mjs";
 import { createConcordiumAnchorService } from "../../packages/core/concordium-anchor.mjs";
 import { receiptHash } from "../../packages/core/receipt.mjs";
+import { ANCHOR_KINDS, createAnchorLedger, createSubmissionCommitment, findingChainKey, programChainKey,
+  publicAnchorView, scopeDigest, triageDigest } from "../../packages/core/lifecycle-anchor.mjs";
+import { createAnchorQueue } from "./anchor-queue.mjs";
 import { buildPaymentTerms, DEFAULT_X402_CAP, verifyConcordiumTestnetTx, verifyX402Payment } from "./x402.mjs";
 import { validateArbitraryInput } from "../../workers/sandbox/arbitrary-runner.mjs";
 
@@ -129,7 +132,8 @@ export function createApiServer({ token, teamToken, researcherToken, invitedRese
   generateSetup = generateAgentSetup, anchorService = createConcordiumAnchorService(),
   x402Cap = Number(process.env.VERIPOC_X402_CAP ?? DEFAULT_X402_CAP),
   verifyPaymentOnChain = verifyConcordiumTestnetTx, checkNetwork = checkConcordiumTestnet,
-  githubOAuth = createGitHubOAuth() } = {}) {
+  githubOAuth = createGitHubOAuth(),
+  lifecycleAnchoring = process.env.AUDITOR_LIFECYCLE_ANCHORING !== "off" } = {}) {
   if (typeof token !== "string" || token.length < 32) throw new Error("AUDITOR_API_TOKEN must be at least 32 characters");
   const configured = [teamToken, researcherToken].filter(value => value !== undefined);
   if (configured.some(value => typeof value !== "string" || value.length < 32)
@@ -150,9 +154,43 @@ export function createApiServer({ token, teamToken, researcherToken, invitedRese
   const buckets = new Map();
   const usedAgentNonces = initialState.usedAgentNonces;
   const usedTxHashes = initialState.usedTxHashes;
+  const ledger = createAnchorLedger(initialState.anchors ?? [], { now });
   const persistState = () => stateStore.save({
     programRuns, dynamicProgramRuns, submissions, jobs, idempotency, usedTxHashes, usedAgentNonces,
+    anchors: ledger.toJSON(),
   });
+  // Lifecycle anchor chain (Issue #68): every step of a finding is committed on Concordium.
+  const anchorQueue = createAnchorQueue({
+    ledger,
+    anchorService,
+    onChange: (_key, entry) => {
+      if (entry?.status === "anchored" && (entry.kind === ANCHOR_KINDS.receipt || entry.kind === ANCHOR_KINDS.retest)) {
+        const job = jobs.get(entry.subject);
+        if (job && !job.anchor?.anchored) {
+          job.anchor = { anchored: true, mode: "concordium-testnet", lifecycle: true, txHash: entry.txHash,
+            explorerUrl: entry.explorerUrl, payload: JSON.parse(entry.encoded), payloadSha256: entry.payloadSha256,
+            anchoredAt: entry.anchoredAt };
+        }
+      }
+      persistState();
+    },
+  });
+  const anchorSignerConfigured = () => (typeof anchorService.isConfigured === "function" ? anchorService.isConfigured() : true);
+  function recordLifecycle(key, step) {
+    const genesis = key.startsWith("finding:") ? ledger.head(programChainKey(step.programId)) : null;
+    const entry = ledger.append(key, { ...step, prev: ledger.expectedPrev(key, genesis) }, { genesis });
+    persistState();
+    if (lifecycleAnchoring) anchorQueue.enqueue(key, entry.payloadSha256).catch(() => {});
+    return entry;
+  }
+  function tryRecordLifecycle(key, step) {
+    try { return recordLifecycle(key, step); } catch { return null; }
+  }
+  if (lifecycleAnchoring) {
+    for (const key of ledger.keys()) {
+      for (const entry of ledger.list(key)) if (entry.status === "pending") anchorQueue.enqueue(key, entry.payloadSha256).catch(() => {});
+    }
+  }
   let running = false;
   const queue = [];
   const pump = () => {
@@ -185,6 +223,11 @@ export function createApiServer({ token, teamToken, researcherToken, invitedRese
       job.state = "finished";
       job.result = result;
       persistState();
+      if (job.kind === "arbitrary-verify" && job.submissionId && result?.receipt && programStore.get(job.programId)) {
+        tryRecordLifecycle(findingChainKey(job.submissionId), {
+          kind: job.isPatchRetest ? ANCHOR_KINDS.retest : ANCHOR_KINDS.receipt, programId: job.programId,
+          subject: job.id, digest: result.receipt.receiptHash ?? receiptHash(result.receipt) });
+      }
     }).catch(error => {
       job.state = "finished";
       job.result = { status: "tool_error", reason: String(error.message || error) };
@@ -473,7 +516,9 @@ export function createApiServer({ token, teamToken, researcherToken, invitedRese
               ? await githubOAuth.authorizeProgramSource(account, programBody.sourceUrl, programBody.sourceRevision)
               : { status: "unverified", reason: "non-GitHub source; repository ownership is not verified" };
           const item = programStore.create(account, programBody, { sourceAuthorization });
-          return json(res, 201, { program: item });
+          const scopeEntry = tryRecordLifecycle(programChainKey(item.id), {
+            kind: ANCHOR_KINDS.scope, programId: item.id, subject: "scope-1", digest: scopeDigest(item) });
+          return json(res, 201, { program: item, scopeCommitment: scopeEntry ? publicAnchorView(scopeEntry) : null });
         }
         if (!dynamicId.test(programParts[0] ?? "")) return json(res, 404, { error: "not found" });
         const item = programStore.get(programParts[0]);
@@ -514,6 +559,24 @@ export function createApiServer({ token, teamToken, researcherToken, invitedRese
           return json(res, 200, { program: isOwner ? item : programForMember(item, account,
             isInvitedAgent ? req.headers["x-auditor-agent-badge"] : null),
           actor: { role: dynActor.role } });
+        if (req.method === "GET" && programParts.length === 2 && programParts[1] === "anchors") {
+          return json(res, 200, { programId: item.id, scope: ledger.list(programChainKey(item.id)).map(publicAnchorView) });
+        }
+        if (req.method === "GET" && programParts.length === 4 && programParts[1] === "submissions"
+          && dynamicId.test(programParts[2]) && programParts[3] === "anchors") {
+          const targetSub = submissions.get(programParts[2]);
+          if (!targetSub || targetSub.programId !== item.id || (!isOwner && targetSub.authorId !== dynActor.id)) {
+            return json(res, 404, { error: "submission not found" });
+          }
+          const scope = ledger.list(programChainKey(item.id));
+          const finding = ledger.list(findingChainKey(targetSub.id));
+          const linked = finding.every((entry, index) => index === 0
+            ? entry.prev === null || scope.some(step => step.payloadSha256 === entry.prev)
+            : entry.prev === finding[index - 1].payloadSha256);
+          return json(res, 200, { programId: item.id, submissionId: targetSub.id, chainLinked: linked,
+            commitment: targetSub.commitment ?? null,
+            scope: scope.map(publicAnchorView), finding: finding.map(publicAnchorView) });
+        }
         if (req.method === "GET" && programParts.length === 2 && programParts[1] === "submissions") {
           const visible = [...submissions.values()].filter(s => s.programId === item.id && (isOwner || s.authorId === dynActor.id));
           return json(res, 200, { submissions: visible });
@@ -586,6 +649,39 @@ export function createApiServer({ token, teamToken, researcherToken, invitedRese
             receipt: job.result?.receipt ?? null,
           });
         }
+        // Issue #71: the researcher co-signs their own submission commitment from their Concordium wallet.
+        if (req.method === "POST" && programParts.length === 4 && programParts[1] === "submissions"
+          && dynamicId.test(programParts[2]) && programParts[3] === "commitment-signature") {
+          const targetSub = submissions.get(programParts[2]);
+          if (!targetSub || targetSub.programId !== item.id || targetSub.authorId !== dynActor.id) {
+            return json(res, 404, { error: "submission not found" });
+          }
+          if (!account || account !== targetSub.authorId) {
+            throw fail(403, "only the researcher wallet that submitted this finding can co-sign it");
+          }
+          const body = await readBody(req);
+          if (!body || typeof body !== "object" || Array.isArray(body) || Object.keys(body).join() !== "txHash"
+            || typeof body.txHash !== "string" || !/^[a-fA-F0-9]{64}$/.test(body.txHash)) throw fail(400, "txHash (64 hex) is required");
+          const txHash = body.txHash.toLowerCase();
+          if (targetSub.researcherSignature?.verified) throw fail(409, "commitment already co-signed");
+          if (usedTxHashes.has(txHash)) throw fail(409, "transaction already used");
+          const commitmentEntry = ledger.find(findingChainKey(targetSub.id), entry => entry.kind === ANCHOR_KINDS.submission);
+          if (!commitmentEntry) throw fail(409, "this submission has no commitment to co-sign");
+          if (typeof anchorService.readRegisteredData !== "function") throw fail(503, "Concordium node access is not configured");
+          let onChain;
+          try { onChain = await anchorService.readRegisteredData(txHash); }
+          catch (error) { throw fail(error.status === 400 ? 400 : 503, error.status === 400 ? error.message : "Concordium node is unavailable; try again"); }
+          if (!onChain?.finalized) throw fail(409, "transaction is not finalized yet; try again shortly");
+          if (onChain.sender !== account) throw fail(403, "transaction sender does not match your signed-in wallet");
+          if (onChain.data !== commitmentEntry.encoded) throw fail(400, "registered data does not match this submission's commitment");
+          usedTxHashes.add(txHash);
+          targetSub.researcherSignature = { verified: true, txHash, sender: onChain.sender, blockHash: onChain.blockHash ?? null,
+            payloadSha256: commitmentEntry.payloadSha256,
+            explorerUrl: `https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dhash=${txHash}`,
+            verifiedAt: new Date(now()).toISOString() };
+          persistState();
+          return json(res, 201, { researcherSignature: targetSub.researcherSignature });
+        }
         if (req.method === "POST" && (
           (programParts.length === 2 && programParts[1] === "submissions")
           || (programParts.length === 4 && programParts[1] === "submissions" && dynamicId.test(programParts[2]) && programParts[3] === "jobs")
@@ -651,7 +747,12 @@ export function createApiServer({ token, teamToken, researcherToken, invitedRese
               patchRetestJobIds: [],
               settlement: null,
             };
+            // Commit-reveal: the public digest timestamps this exact report + PoC without revealing it.
+            sub.commitment = createSubmissionCommitment({ programId: item.id, targetRevision: sub.targetRevision,
+              report: sub.report, pocFileName: sub.pocFileName, pocSource: sub.pocSource, testContract: sub.testContract });
             submissions.set(sub.id, sub);
+            tryRecordLifecycle(findingChainKey(sub.id), { kind: ANCHOR_KINDS.submission, programId: item.id,
+              subject: sub.id, digest: sub.commitment.digest });
             idempotency.set(scopedKey, { fingerprint, id: sub.id });
             persistState();
             return json(res, 201, sub);
@@ -699,6 +800,17 @@ export function createApiServer({ token, teamToken, researcherToken, invitedRese
           return json(res, 202, { id: job.id, state: job.state });
         }
         if (!isOwner || !account) return json(res, 403, { error: "owner account required" });
+        if (req.method === "POST" && programParts.length === 3 && programParts[1] === "anchors" && programParts[2] === "retry") {
+          if (!anchorSignerConfigured()) {
+            return json(res, 503, { anchored: false, mode: "unconfigured",
+              reason: "Concordium anchor signer is not configured; no transaction was sent" });
+          }
+          const keys = [programChainKey(item.id), ...[...submissions.values()]
+            .filter(sub => sub.programId === item.id).map(sub => findingChainKey(sub.id))];
+          const retried = await Promise.all(keys.flatMap(key => ledger.list(key)
+            .filter(entry => entry.status !== "anchored").map(entry => anchorQueue.retry(key, entry.payloadSha256))));
+          return json(res, 200, { retried: retried.filter(Boolean).map(publicAnchorView) });
+        }
         if (req.method === "POST" && programParts.length === 2 && programParts[1] === "invitations") {
           const body = await readBody(req);
           if (!body || typeof body !== "object" || Array.isArray(body)
@@ -721,7 +833,22 @@ export function createApiServer({ token, teamToken, researcherToken, invitedRese
           && dynamicId.test(programParts[2]) && programParts[3] === "anchor") {
           const job = jobs.get(programParts[2]);
           if (!job || job.programId !== item.id) return json(res, 404, { error: "job not found" });
-          return await handleAnchorJob(req, res, job, item.id);
+          const findingKey = job.submissionId ? findingChainKey(job.submissionId) : null;
+          const lifecycleEntry = findingKey ? ledger.find(findingKey, entry => entry.subject === job.id
+            && (entry.kind === ANCHOR_KINDS.receipt || entry.kind === ANCHOR_KINDS.retest)) : null;
+          if (!lifecycleEntry) return await handleAnchorJob(req, res, job, item.id);
+          if (lifecycleEntry.status === "anchored") return json(res, 409, { error: "job receipt already anchored" });
+          const anchorKey = req.headers["idempotency-key"];
+          if (typeof anchorKey !== "string" || !/^[a-zA-Z0-9_-]{8,64}$/.test(anchorKey)) throw fail(400, "valid Idempotency-Key required");
+          if (!anchorSignerConfigured()) {
+            return json(res, 503, { anchored: false, mode: "unconfigured",
+              reason: "Concordium anchor signer is not configured; no transaction was sent" });
+          }
+          const updated = await anchorQueue.retry(findingKey, lifecycleEntry.payloadSha256);
+          if (updated?.status !== "anchored") {
+            return json(res, 503, { anchored: false, mode: updated?.status ?? "failed", reason: updated?.reason ?? "anchoring failed" });
+          }
+          return json(res, 201, { anchor: jobs.get(job.id)?.anchor ?? publicAnchorView(updated), jobId: job.id });
         }
         if (req.method === "POST" && programParts.length === 4 && programParts[1] === "submissions"
           && dynamicId.test(programParts[2])
@@ -743,6 +870,8 @@ export function createApiServer({ token, teamToken, researcherToken, invitedRese
             const decision = validateTriageDecision(await readBody(req));
             targetSub.triage = { ...decision, decidedBy: item.ownerAccount, decidedAt: new Date(now()).toISOString() };
             persistState();
+            tryRecordLifecycle(findingChainKey(targetSub.id), { kind: ANCHOR_KINDS.triage, programId: item.id,
+              subject: targetSub.id, digest: triageDigest({ submissionId: targetSub.id, ...targetSub.triage }) });
             return json(res, 200, { triage: targetSub.triage, submission: targetSub });
           }
           if (programParts[3] === "settle") {
