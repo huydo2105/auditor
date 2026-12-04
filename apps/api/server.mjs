@@ -8,7 +8,8 @@ import { Worker } from "node:worker_threads";
 import { DEMO_PROGRAM, fixtureRevisionMatches, publicProgram } from "./program.mjs";
 import { authorizeAgentRequest, lookupConcordiumAgent, pruneExpiredNonces } from "./agent-auth.mjs";
 import { checkConcordiumTestnet, createWalletAuthStore, formatClearSessionCookie, formatSessionCookie } from "./wallet-auth.mjs";
-import { createProgramStore } from "./program-store.mjs";
+import { createProgramStore, validateProgramDraft } from "./program-store.mjs";
+import { createGitHubOAuth, parseGitHubRepoUrl } from "./github-oauth.mjs";
 import { createStateStore } from "./state-store.mjs";
 import { generateAgentSetup, validateAgentSetupInput } from "./agent-setup.mjs";
 import { buildInboxPayload, validateAdvisoryNote, validateTriageDecision } from "./triage.mjs";
@@ -35,7 +36,13 @@ const publicProgramView = item => ({ id: item.id, name: item.name, ownerAccount:
   visibility: "public", status: item.status, verification: item.verification,
   permittedTargets: item.permittedTargets, rules: item.rules, exclusions: item.exclusions,
   agentContext: item.agentContext, docsUrl: item.docsUrl, references: item.references,
-  rewardCurrency: item.rewardCurrency, rewardTiers: item.rewardTiers, runLimit: item.runLimit });
+  rewardCurrency: item.rewardCurrency, rewardTiers: item.rewardTiers, runLimit: item.runLimit,
+  sourceAuthorization: publicSourceAuthorization(item.sourceAuthorization) });
+function publicSourceAuthorization(auth) {
+  if (!auth || auth.status !== "verified") return { status: "unverified" };
+  return { status: "verified", provider: auth.provider, login: auth.login, repository: auth.repository,
+    permission: auth.permission, verifiedAt: auth.verifiedAt };
+}
 const equalToken = (given, expected) => {
   if (typeof given !== "string" || typeof expected !== "string" || !given.startsWith("Bearer ")) return false;
   const a = Buffer.from(sha(given.slice(7)));
@@ -125,6 +132,7 @@ export function createApiServer({ token, teamToken, researcherToken, invitedRese
   generateSetup = generateAgentSetup, anchorService = createConcordiumAnchorService(),
   x402Cap = Number(process.env.VERIPOC_X402_CAP ?? DEFAULT_X402_CAP),
   verifyPaymentOnChain = verifyConcordiumTestnetTx, checkNetwork = checkConcordiumTestnet,
+  githubOAuth = createGitHubOAuth(),
   lifecycleAnchoring = process.env.AUDITOR_LIFECYCLE_ANCHORING !== "off" } = {}) {
   if (typeof token !== "string" || token.length < 32) throw new Error("AUDITOR_API_TOKEN must be at least 32 characters");
   const configured = [teamToken, researcherToken].filter(value => value !== undefined);
@@ -413,6 +421,46 @@ export function createApiServer({ token, teamToken, researcherToken, invitedRese
         return json(res, 404, { error: "agent badge not found or registry unavailable" });
       }
     }
+    if (path.startsWith("/v1/github/")) {
+      const ghKey = `${resolveClientIp(req, trustProxy)}:github:${req.method === "POST" ? "write" : "read"}`;
+      const ghNow = now();
+      const ghPrevious = buckets.get(ghKey);
+      const ghBucket = !ghPrevious || ghNow - ghPrevious.start >= 60_000 ? { start: ghNow, count: 0 } : ghPrevious;
+      ghBucket.count++;
+      buckets.set(ghKey, ghBucket);
+      if (ghBucket.count > (req.method === "POST" ? 20 : 60)) return json(res, 429, { error: "rate limit exceeded" });
+      try {
+        const account = walletAuth.accountFromCookie({ cookieHeader: req.headers.cookie, method: req.method,
+          origin: req.headers.origin, csrfHeader: req.headers["x-auditor-csrf"] });
+        if (req.method === "GET" && path === "/v1/github/status") return json(res, 200, githubOAuth.status(account));
+        if (!account) throw fail(401, "wallet session required");
+        if (!teamAccounts.includes(account)) throw fail(403, "team account required");
+        if (req.method === "POST" && path === "/v1/github/connect") {
+          const body = await readBody(req);
+          if (!body || typeof body !== "object" || Array.isArray(body) || Object.keys(body).some(k => k !== "includePrivate")
+            || (body.includePrivate !== undefined && typeof body.includePrivate !== "boolean")) throw fail(400, "invalid connect request");
+          return json(res, 200, githubOAuth.begin(account, { includePrivate: body.includePrivate === true }));
+        }
+        if (req.method === "POST" && path === "/v1/github/callback") {
+          const body = await readBody(req);
+          if (!body || typeof body !== "object" || Array.isArray(body) || Object.keys(body).sort().join() !== "code,state") {
+            throw fail(400, "invalid GitHub callback");
+          }
+          return json(res, 200, await githubOAuth.complete(account, body));
+        }
+        if (req.method === "POST" && path === "/v1/github/disconnect") return json(res, 200, await githubOAuth.disconnect(account));
+        if (req.method === "GET" && path === "/v1/github/repos") return json(res, 200, { repos: await githubOAuth.listAdminRepos(account) });
+        if (req.method === "POST" && path === "/v1/github/commits") {
+          const body = await readBody(req);
+          if (!body || typeof body !== "object" || Array.isArray(body) || typeof body.repo !== "string"
+            || Object.keys(body).some(k => !["repo", "branch"].includes(k))) throw fail(400, "invalid commits request");
+          const [owner, repo, extra] = body.repo.split("/");
+          if (extra !== undefined) throw fail(400, "invalid repository");
+          return json(res, 200, await githubOAuth.listCommits(account, { owner, repo, branch: body.branch }));
+        }
+        return json(res, 404, { error: "not found" });
+      } catch (error) { return json(res, error.status ?? 500, { error: error.status ? error.message : "internal error" }); }
+    }
     const programParts = path.split("/").slice(3);
     const dynamicId = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
     const isDynamicProgram = path === "/v1/programs" || path === "/v1/programs/mine"
@@ -459,7 +507,15 @@ export function createApiServer({ token, teamToken, researcherToken, invitedRese
         }
         if (path === "/v1/programs" && req.method === "POST") {
           if (!account || !teamAccounts.includes(account)) throw fail(403, "team account required");
-          const item = programStore.create(account, await readBody(req, 16_384));
+          const programBody = await readBody(req, 16_384);
+          validateProgramDraft(programBody);
+          // Issue #70: when GitHub OAuth is configured, a GitHub source requires proven admin/maintain access.
+          const sourceAuthorization = !githubOAuth.isConfigured()
+            ? { status: "unverified", reason: "GitHub OAuth is not configured on this server" }
+            : parseGitHubRepoUrl(programBody.sourceUrl)
+              ? await githubOAuth.authorizeProgramSource(account, programBody.sourceUrl, programBody.sourceRevision)
+              : { status: "unverified", reason: "non-GitHub source; repository ownership is not verified" };
+          const item = programStore.create(account, programBody, { sourceAuthorization });
           const scopeEntry = tryRecordLifecycle(programChainKey(item.id), {
             kind: ANCHOR_KINDS.scope, programId: item.id, subject: "scope-1", digest: scopeDigest(item) });
           return json(res, 201, { program: item, scopeCommitment: scopeEntry ? publicAnchorView(scopeEntry) : null });

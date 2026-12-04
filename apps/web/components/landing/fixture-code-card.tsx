@@ -33,7 +33,7 @@ export function FixtureCodeCard() {
   const [variant, setVariant] = useState<keyof typeof examples>("vulnerable");
   const selected = examples[variant];
   return <div className="fixture-editor" aria-label="Interactive local vault source preview">
-    <div className="fixture-editor-top"><span className="editor-dots" aria-hidden="true"><i /><i /><i /></span><span><Code2 size={15} aria-hidden="true" /> contracts/evm/FixtureVault.sol</span><span className="editor-readonly"><LockKeyhole size={14} aria-hidden="true" /> READ ONLY</span></div>
+    <div className="fixture-editor-top"><span><Code2 size={15} aria-hidden="true" /> contracts/evm/FixtureVault.sol</span><span className="editor-readonly"><LockKeyhole size={14} aria-hidden="true" /> READ ONLY</span></div>
     <div className="fixture-editor-tabs" role="group" aria-label="Compare reviewed vault implementations">
       {(["vulnerable", "patched"] as const).map(option => <button key={option} type="button" className="focus-ring" aria-pressed={variant === option} onClick={() => setVariant(option)}>{examples[option].name}</button>)}
     </div>

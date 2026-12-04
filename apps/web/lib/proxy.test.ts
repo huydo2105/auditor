@@ -34,6 +34,9 @@ test("same-origin proxy forwards only allowed verification requests and backend 
     assert.equal(status.status, 200);
     assert.equal((await status.json()).fixture, "vulnerable");
     assert.equal((await POST(request("vulnerable"), context("scan"))).status, 404);
+    assert.equal((await GET(new Request("http://localhost:3000/v1/github/status"), context("github", "status"))).status, 200);
+    assert.equal((await GET(new Request("http://localhost:3000/v1/github/commits"), context("github", "commits"))).status, 404);
+    assert.equal((await POST(new Request("http://localhost:3000/v1/github/status", { method: "POST", body: "{}" }), context("github", "status"))).status, 404);
     assert.equal((await GET(new Request("http://localhost:3000/v1/jobs/../bad"), context("jobs", "../bad"))).status, 404);
     assert.equal((await POST(request("x".repeat(5000), token, "proxylarge"), context("verify-poc"))).status, 413);
     const scopePath = "http://localhost:3000/v1/programs/demo-vault";
@@ -130,6 +133,10 @@ test("same-origin proxy forwards Concordium wallet auth, session cookies, and CS
       context("programs", programId));
     assert.equal(privateProgram.status, 200);
     assert.equal((await privateProgram.json()).program.ownerAccount, address.address);
+    const anchors = await GET(new Request(`${origin}/v1/programs/${programId}/anchors`, { headers: { cookie } }),
+      context("programs", programId, "anchors"));
+    assert.equal(anchors.status, 200);
+    assert.equal((await anchors.json()).scope.length, 1);
     assert.equal((await GET(new Request(`${origin}/v1/programs/${programId}`), context("programs", programId))).status, 404);
     const publicList = await GET(new Request(`${origin}/v1/programs/public`), context("programs", "public"));
     assert.equal(publicList.status, 200);

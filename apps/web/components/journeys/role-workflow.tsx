@@ -102,7 +102,7 @@ export function RoleWorkflow({ role }: { role: Role }) {
         </article>)}
       </div>
       <div id="source-preview" className="source-preview" role="region" aria-label="Reviewed vault code excerpt">
-        <div className="source-preview-head"><span><Code2 size={17} aria-hidden="true" /> Reviewed Solidity fixture</span><span>READ-ONLY EXCERPT</span></div>
+        <div className="source-preview-head"><span><Code2 size={17} aria-hidden="true" /> Reviewed Solidity fixture</span><span>Read-only excerpt</span></div>
         <div className="source-preview-body">
           <p className="source-caption">{selected.title} <span>· {shownCode === "oracle" ? "test/TrustedVaultWorker.t.sol" : "contracts/evm/FixtureVault.sol"} (formatted excerpt)</span></p>
           {selected.code === "vulnerable" && <div className="source-switch" role="group" aria-label="Compare vault implementations">

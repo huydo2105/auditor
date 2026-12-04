@@ -465,7 +465,7 @@ export function ProgramConsole({ onSubmissionChange, onJobChange, draftReport }:
               )}
               <div>
                 <label htmlFor="program-token" className="mb-2 block text-xs font-semibold text-forest">
-                  LOCAL PROGRAM TOKEN
+                  Local program token
                 </label>
                 <input
                   id="program-token"

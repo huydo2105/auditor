@@ -1,9 +1,10 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { ArrowLeft, ArrowRight, Check, Coins, Globe, LockKeyhole, Mail, Plus, Send, Trash2 } from "lucide-react";
 import { BOUNTY_DEPOSIT_CCD } from "@/lib/faq-data";
+import { GITHUB_DRAFT_KEY, GitHubSourcePicker } from "@/components/journeys/github-source-picker";
 import { publishProgram, serializeContacts, type ContactChannel, type ContactInput, type ReferenceInput, type RewardInput } from "@/lib/publish-program";
 
 type Field = { key: string; label: string; hint: string; multiline?: boolean; required?: boolean; type?: string; placeholder?: string };
@@ -105,6 +106,19 @@ export function ProgramDraft() {
   const [generating, setGenerating] = useState<"agentContext" | "agentRules" | null>(null);
   const [generationError, setGenerationError] = useState<{ field: string; message: string } | null>(null);
   const [savedId, setSavedId] = useState<string | null>(null);
+
+  // Restore a draft saved before the GitHub OAuth redirect (Issue #70).
+  useEffect(() => {
+    const saved = window.sessionStorage.getItem(GITHUB_DRAFT_KEY);
+    if (!saved) return;
+    window.sessionStorage.removeItem(GITHUB_DRAFT_KEY);
+    try {
+      const draft = JSON.parse(saved) as { values?: Record<string, string>; step?: number };
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- one-time restore after the OAuth round trip
+      if (draft.values && typeof draft.values === "object") setValues(draft.values);
+      if (Number.isInteger(draft.step)) setStep(Math.min(Math.max(draft.step!, 0), steps.length - 1));
+    } catch { /* ignore a corrupted draft */ }
+  }, []);
 
   const current = steps[step];
   const fieldsFor = (index: number) => steps[index].fields.filter(field =>
@@ -228,6 +242,9 @@ export function ProgramDraft() {
           </div>
           {error && <p role="alert" className="draft-error">{error}</p>}
           <form className="draft-form" onSubmit={next} key={current.title}>
+            {current.title === "Scope" && <GitHubSourcePicker sourceUrl={values.sourceUrl} sourceRevision={values.sourceRevision}
+              beforeConnect={() => window.sessionStorage.setItem(GITHUB_DRAFT_KEY, JSON.stringify({ values, step }))}
+              onPick={(url, sha) => { setValues(previous => ({ ...previous, sourceUrl: url, sourceRevision: sha })); setReviewed(false); setSavedId(null); setPublishError(""); }} />}
             {fieldsFor(step).map(field => <div className="draft-field" key={field.key}>
               <div className={`draft-field-title${current.title === "Agent setup" ? " draft-field-title-action" : ""}`}><label htmlFor={field.key}>{field.label}{field.required && <span className="sr-only"> (required)</span>}</label><span className="draft-help-wrap"><button type="button" className="draft-help focus-ring" aria-label={`Help for ${field.label}`} aria-describedby={`${field.key}-help`}>*</button><span className="draft-help-tip" id={`${field.key}-help`} role="tooltip">{field.hint}</span></span>{current.title === "Agent setup" && <button type="button" className="draft-generate-button focus-ring" disabled={Boolean(generating)} onClick={() => generateSetup(field.key as "agentContext" | "agentRules")}>{generating === field.key ? "Generating…" : "Generate with AI"}<span className="sr-only"> for {field.label}</span></button>}</div>
               {field.key === "chain" ? <select id={field.key} value={values.chain ?? ""} required onChange={event => changed(field.key, event.target.value)}><option value="">Choose environment</option><option value="evm-local">EVM local</option><option value="evm-testnet">EVM testnet</option><option value="solana-testnet">Solana testnet</option></select>

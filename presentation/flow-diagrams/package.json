@@ -1,0 +1,1 @@
+{"name":"auditor-flow-diagrams","private":true,"type":"module","scripts":{"build":"node build.mjs"},"dependencies":{"roughjs":"^4.6.6"}}

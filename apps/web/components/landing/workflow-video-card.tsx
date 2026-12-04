@@ -4,14 +4,20 @@ import { useCallback, useEffect, useRef } from "react";
 
 type WorkflowVideoCardProps = {
   src?: string;
+  mobileSrc?: string;
+  posterSrc?: string;
+  mobilePosterSrc?: string;
   ariaLabel?: string;
   replayLabel?: string;
 };
 
 /** Loopable workflow media card that reveals on scroll and restarts playback when entering view. */
 export function WorkflowVideoCard({
-  src = "/workflows/create-bounty.gif",
-  ariaLabel = "DeFi team workflow: defining contract scope, pinned source revision, and testing rules",
+  src = "/workflows/team-workflow.gif",
+  mobileSrc,
+  posterSrc,
+  mobilePosterSrc,
+  ariaLabel = "Illustrated DeFi team workflow from program scope to patch retest",
 }: WorkflowVideoCardProps) {
   const stageRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -78,8 +84,12 @@ export function WorkflowVideoCard({
     <div ref={stageRef} className="workflow-video-stage">
       <div className="workflow-video-card">
         {isGif ? (
-          // eslint-disable-next-line @next/next/no-img-element -- Animated GIF replay manipulates the raw img src directly.
-          <img ref={imgRef} className="workflow-video" src={src} alt={ariaLabel} />
+          <picture>
+            {mobilePosterSrc && <source media="(prefers-reduced-motion: reduce) and (max-width: 640px)" srcSet={mobilePosterSrc} />}
+            {posterSrc && <source media="(prefers-reduced-motion: reduce)" srcSet={posterSrc} />}
+            {mobileSrc && <source media="(max-width: 640px)" srcSet={mobileSrc} />}
+            <img ref={imgRef} className="workflow-video" src={src} alt={ariaLabel} />
+          </picture>
         ) : (
           <video
             ref={videoRef}
