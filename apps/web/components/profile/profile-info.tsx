@@ -24,7 +24,8 @@ export function ProfileInfo() {
     load();
     window.addEventListener("auditor:session-changed", load);
     window.addEventListener("focus", load);
-    return () => { active = false; window.removeEventListener("auditor:session-changed", load); window.removeEventListener("focus", load); };
+    const timer = window.setInterval(() => { if (!document.hidden) load(); }, 20_000);
+    return () => { active = false; window.clearInterval(timer); window.removeEventListener("auditor:session-changed", load); window.removeEventListener("focus", load); };
   }, []);
 
   async function copyAddress() {

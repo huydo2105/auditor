@@ -8,6 +8,28 @@ type ConcordiumProvider = {
 
 export class WalletSignInError extends Error {}
 
+async function concordiumProvider(): Promise<ConcordiumProvider> {
+  const { detectConcordiumProvider } = await import("@concordium/browser-wallet-api-helpers");
+  try {
+    return await detectConcordiumProvider(2000) as unknown as ConcordiumProvider;
+  } catch {
+    throw new WalletSignInError("Concordium Browser Wallet not detected. Install or unlock the extension to connect.");
+  }
+}
+
+async function selectedAccount(provider: ConcordiumProvider): Promise<string> {
+  let account: string | undefined;
+  if (typeof provider.requestAccounts === "function") account = (await provider.requestAccounts())?.[0];
+  if (!account && typeof provider.connect === "function") account = await provider.connect();
+  if (!account) throw new WalletSignInError("No Concordium account was selected in the wallet.");
+  return account;
+}
+
+/** Wallet connection is local to the browser and does not depend on the Auditor API. */
+export async function connectConcordiumWallet(): Promise<string> {
+  return selectedAccount(await concordiumProvider());
+}
+
 /** Returns the current Auditor session, or null when the visitor is not signed in. */
 export async function currentWalletSession(): Promise<WalletSession | null> {
   const existing = await fetch("/v1/auth/me", { credentials: "same-origin", cache: "no-store" })
@@ -16,23 +38,10 @@ export async function currentWalletSession(): Promise<WalletSession | null> {
     ? existing : null;
 }
 
-/**
- * One user action: connect the Concordium wallet AND prove account ownership.
- * Previously the header only connected the wallet, so the first protected action
- * asked the user to connect and sign a second time.
- */
+/** Sign a challenge only when the user explicitly requests an Auditor session. */
 export async function signInWithConcordium(): Promise<WalletSession> {
-  const { detectConcordiumProvider } = await import("@concordium/browser-wallet-api-helpers");
-  let provider: ConcordiumProvider;
-  try {
-    provider = await detectConcordiumProvider(2000) as unknown as ConcordiumProvider;
-  } catch {
-    throw new WalletSignInError("Concordium Browser Wallet not detected. Install or unlock the extension to connect.");
-  }
-  let account: string | undefined;
-  if (typeof provider.requestAccounts === "function") account = (await provider.requestAccounts())?.[0];
-  if (!account && typeof provider.connect === "function") account = await provider.connect();
-  if (!account) throw new WalletSignInError("No Concordium account was selected in the wallet.");
+  const provider = await concordiumProvider();
+  const account = await selectedAccount(provider);
 
   const challengeResponse = await fetch("/v1/auth/concordium/challenge", {
     method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, body: JSON.stringify({ account }),

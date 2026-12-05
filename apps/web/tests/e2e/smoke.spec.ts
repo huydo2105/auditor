@@ -622,7 +622,7 @@ test("Demo Vault wizard runs invited researcher verification and shows private e
   }
 });
 
-test("Concordium sign-in fails honestly when the wallet or API is unavailable", async ({ page }) => {
+test("Concordium wallet connects while the verification API is unavailable", async ({ page }) => {
   const authPosts: string[] = [];
   await page.route("**/v1/auth/**", route => {
     if (route.request().method() === "POST") authPosts.push(new URL(route.request().url()).pathname);
@@ -634,7 +634,7 @@ test("Concordium sign-in fails honestly when the wallet or API is unavailable", 
   });
 
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/");
+  await page.goto("/", { waitUntil: "domcontentloaded" });
   await page.getByRole("button", { name: "Connect Concordium wallet" }).click();
   await expect(page.getByTestId("wallet-auth-error")).toContainText("Concordium Browser Wallet not detected");
   const toaster = page.locator("[data-sonner-toaster]");
@@ -653,17 +653,22 @@ test("Concordium sign-in fails honestly when the wallet or API is unavailable", 
     };
   }, address);
 
-  await page.reload();
+  await page.reload({ waitUntil: "domcontentloaded" });
   await page.getByRole("button", { name: "Connect Concordium wallet" }).click();
-  // One click attempts the full sign-in; with the API down it fails honestly and no wallet-only state is shown.
+  expect(authPosts).toEqual([]);
+  await page.getByRole("button", { name: /Account menu for/ }).click();
+  await expect(page.getByTestId("connected-account")).toContainText(address.slice(0, 6));
+  await expect(page.getByText("Wallet connected · Sign in to load private data")).toBeVisible();
+  await page.getByRole("menuitem", { name: "Sign in to Auditor" }).click();
   await expect(page.getByTestId("wallet-auth-error")).toContainText("verification API is unavailable");
   expect(authPosts).toEqual(["/v1/auth/concordium/challenge"]);
-  await expect(page.getByRole("button", { name: "Connect Concordium wallet" })).toBeVisible();
-  await expect(page.getByRole("button", { name: /Account menu for/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Account menu for/ })).toBeVisible();
+  await page.goto("/inbox", { waitUntil: "domcontentloaded" });
+  await expect(page.getByText("Private inbox data will appear when your session is available.")).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });
 
-test("one Connect Concordium click connects the wallet and signs in once", async ({ page }) => {
+test("Concordium wallet signs in only after an explicit second action", async ({ page }) => {
   const address = AccountAddress.fromBuffer(new Uint8Array(32).fill(0x56).buffer).address;
   let signedIn = false;
   const authPosts: string[] = [];
@@ -689,23 +694,56 @@ test("one Connect Concordium click connects the wallet and signs in once", async
       body: JSON.stringify(signedIn ? { authenticated: true, account: address, csrfToken: "csrf-1" } : { authenticated: false }) });
   });
 
-  await page.goto("/");
-  await page.getByRole("button", { name: "Connect Concordium wallet and sign in" }).click();
+  await page.goto("/", { waitUntil: "domcontentloaded" });
+  await page.getByRole("button", { name: "Connect Concordium wallet" }).click();
+  expect(authPosts).toEqual([]);
   await page.getByRole("button", { name: /Account menu for/ }).click();
   await expect(page.getByTestId("connected-account")).toContainText(address.slice(0, 6));
+  await page.getByRole("menuitem", { name: "Sign in to Auditor" }).click();
   expect(authPosts).toEqual(["/v1/auth/concordium/challenge", "/v1/auth/concordium/verify"]);
   expect(await page.evaluate(() => (window as unknown as { __walletCalls: unknown }).__walletCalls))
-    .toEqual({ requestAccounts: 1, signMessage: 1 });
+    .toEqual({ requestAccounts: 2, signMessage: 1 });
 
   // A later protected page reuses the session instead of prompting the wallet again.
   await page.route("**/v1/inbox", route => route.fulfill({ status: 200, contentType: "application/json",
     body: JSON.stringify({ actor: { id: address, role: "team" }, counts: { all: 0, new_finding: 0, status_change: 0, payment: 0, badge: 0 },
       items: [], submissions: [] }) }));
   const inboxLoaded = page.waitForResponse("**/v1/inbox");
-  await page.goto("/inbox");
+  await page.goto("/inbox", { waitUntil: "domcontentloaded" });
   await inboxLoaded;
   await expect(page.getByRole("button", { name: "Sign in with Concordium" })).toHaveCount(0);
   expect(authPosts).toEqual(["/v1/auth/concordium/challenge", "/v1/auth/concordium/verify"]);
+});
+
+test("private inbox stays empty offline and refreshes after API recovery", async ({ page }) => {
+  let available = false;
+  let inboxRequests = 0;
+  await page.clock.install();
+  await page.route("**/v1/auth/me", route => route.fulfill({
+    status: available ? 200 : 503,
+    contentType: "application/json",
+    body: JSON.stringify(available
+      ? { authenticated: true, account: "recovered-team", csrfToken: "csrf-recovered" }
+      : { error: "verification API is unavailable" }),
+  }));
+  await page.route("**/v1/inbox", route => {
+    inboxRequests++;
+    return route.fulfill({ status: 200, contentType: "application/json",
+      body: JSON.stringify({ actor: { id: "recovered-team", role: "team" },
+        counts: { all: 0, new_finding: 0, status_change: 0, payment: 0, badge: 0 },
+        items: [], submissions: [] }) });
+  });
+  await page.goto("/inbox");
+  await expect(page.getByText("Private inbox data will appear when your session is available.")).toBeVisible();
+  expect(inboxRequests).toBe(0);
+  available = true;
+  await page.clock.runFor(20_000);
+  await expect(page.getByTestId("inbox-actor-banner")).toContainText("Team Reviewer");
+  expect(inboxRequests).toBeGreaterThan(0);
+  available = false;
+  await page.clock.runFor(20_000);
+  await expect(page.getByTestId("inbox-actor-banner")).toHaveCount(0);
+  await expect(page.getByText("Private inbox data will appear when your session is available.")).toBeVisible();
 });
 
 test("inbox follows wallet session changes without a local token", async ({ page }) => {

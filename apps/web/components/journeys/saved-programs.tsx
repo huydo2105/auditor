@@ -126,13 +126,13 @@ export function SavedPrograms({ id, embedded = false }: { id?: string; embedded?
         </div>
         <div className="program-panel-actions">
           {session?.account === program.ownerAccount && program.status !== "closed" && <>
-            <IconButton label={program.status === "active" ? "Pause program" : "Resume program"} icon={program.status === "active" ? Pause : Play} disabled={busy}
+            <IconButton label={program.status === "active" ? "Pause program" : "Resume program"} icon={program.status === "active" ? Pause : Play} showLabel disabled={busy}
               onClick={() => updateProgram(program, "status", { status: program.status === "active" ? "paused" : "active" })} />
-            <IconButton label={program.visibility === "private" ? "Set program public (any CIS-8004 badge)" : "Set program invite-only (private)"} icon={program.visibility === "private" ? Globe : Lock} disabled={busy}
+            <IconButton label={program.visibility === "private" ? "Set program public (any CIS-8004 badge)" : "Set program invite-only (private)"} icon={program.visibility === "private" ? Globe : Lock} showLabel disabled={busy}
               onClick={() => updateProgram(program, "visibility", { visibility: program.visibility === "private" ? "public" : "private" })} />
           </>}
-          {session?.account === program.ownerAccount && <IconButton label="Review Findings in Inbox" icon={Inbox} href="/inbox" />}
-          {embedded && <IconButton label="Open full page" icon={ExternalLink} href={`/programs/${program.id}`} />}
+          {session?.account === program.ownerAccount && <IconButton label="Review Findings in Inbox" icon={Inbox} showLabel href="/inbox" />}
+          {embedded && <IconButton label="Open full page" icon={ExternalLink} showLabel href={`/programs/${program.id}`} />}
         </div>
       </div>}
       {id && view === "findings" && <FindingsTable embedded submissions={findings ?? []} />}

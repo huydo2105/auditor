@@ -22,8 +22,8 @@ export function runArgs(imageId, test, containerName = "auditor-fixture-00000000
   return ["run", "--rm", "--name", containerName, "--init", "--network", "none", "--read-only", "--cap-drop", "ALL",
     "--security-opt", "no-new-privileges", "--pids-limit", "64", "--memory", "512m",
     "--cpus", "1", "--user", "10001:10001", "--tmpfs", "/tmp:rw,noexec,nosuid,size=64m,mode=1777",
-    "--tmpfs", "/workspace/out:rw,nosuid,size=128m,mode=1777",
-    "--tmpfs", "/workspace/cache:rw,nosuid,size=32m,mode=1777",
+    "--tmpfs", "/workspace/out:rw,nosuid,size=128m,uid=10001,gid=10001,mode=0700",
+    "--tmpfs", "/workspace/cache:rw,nosuid,size=32m,uid=10001,gid=10001,mode=0700",
     "--env", "FOUNDRY_OUT=/workspace/out", "--env", "FOUNDRY_CACHE_PATH=/workspace/cache",
     "--env", "FOUNDRY_FUZZ_RUNS=1", "--entrypoint", "forge", imageId,
     "test", "--offline", "--match-contract", "TrustedVaultTest", "--match-test", test, "-vvv"];
