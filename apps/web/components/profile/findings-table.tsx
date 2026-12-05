@@ -29,10 +29,10 @@ export function FindingsTable({ embedded = false, submissions, unavailable = fal
   useEffect(() => {
     if (submissions || unavailable) return;
     let active = true;
-    async function load() {
-      setLoading(true);
+    async function load(withSpinner = true) {
+      if (withSpinner) setLoading(true);
       setError("");
-      setRows([]);
+      if (withSpinner) setRows([]);
       try {
         const meRes = await fetch("/v1/auth/me", { credentials: "same-origin", cache: "no-store" });
         if (!meRes.ok) throw new Error("Findings could not be loaded.");
@@ -55,9 +55,12 @@ export function FindingsTable({ embedded = false, submissions, unavailable = fal
       }
     }
     void load();
-    window.addEventListener("auditor:session-changed", load);
-    window.addEventListener("focus", load);
-    return () => { active = false; window.removeEventListener("auditor:session-changed", load); window.removeEventListener("focus", load); };
+    const onSessionChanged = () => { setRows([]); void load(); };
+    const onFocus = () => { void load(false); };
+    const timer = window.setInterval(() => { if (!document.hidden) void load(false); }, 20_000);
+    window.addEventListener("auditor:session-changed", onSessionChanged);
+    window.addEventListener("focus", onFocus);
+    return () => { active = false; window.clearInterval(timer); window.removeEventListener("auditor:session-changed", onSessionChanged); window.removeEventListener("focus", onFocus); };
   }, [refresh, submissions, unavailable]);
 
   const visibleRows = unavailable ? [] : submissions ?? rows;
@@ -66,7 +69,6 @@ export function FindingsTable({ embedded = false, submissions, unavailable = fal
     <div className="projects-view">
       {!embedded && <h2>Findings</h2>}
       <div className="projects-toolbar">
-        <span>{unavailable ? "Findings unavailable" : !submissions && loading ? "Loading findings…" : `${visibleRows.length} ${visibleRows.length === 1 ? "finding" : "findings"}`}</span>
         {!embedded && <Link href="/inbox" className="site-action site-action-dark focus-ring">Open Team Inbox</Link>}
       </div>
       <div className="projects-table-scroll">

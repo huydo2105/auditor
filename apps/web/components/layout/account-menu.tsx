@@ -2,17 +2,20 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { Inbox, LogOut, SlidersHorizontal, UserRound, Wallet } from "lucide-react";
+import { Inbox, LogIn, LogOut, SlidersHorizontal, UserRound, Wallet } from "lucide-react";
 import { toast } from "sonner";
-import { signInWithConcordium, type WalletSession } from "@/lib/wallet-session";
+import { connectConcordiumWallet, signInWithConcordium, type WalletSession } from "@/lib/wallet-session";
 
 
 function shortAddress(account: string): string {
   return account.length > 14 ? `${account.slice(0, 6)}…${account.slice(-4)}` : account;
 }
 
+const walletAccountKey = "auditor:connected-wallet";
+
 export function AccountMenu() {
   const [session, setSession] = useState<WalletSession | null>(null);
+  const [walletAccount, setWalletAccount] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -28,14 +31,22 @@ export function AccountMenu() {
 
   useEffect(() => {
     let active = true;
+    queueMicrotask(() => { if (active) setWalletAccount(window.sessionStorage.getItem(walletAccountKey)); });
     const refreshSession = () => { fetch("/v1/auth/me", { credentials: "same-origin", cache: "no-store" })
       .then(res => (res.ok ? res.json() : null))
       .then(data => {
-        if (active) setSession(data?.authenticated && typeof data.account === "string" ? data : null);
+        if (!active) return;
+        const next = data?.authenticated && typeof data.account === "string" && typeof data.csrfToken === "string" ? data as WalletSession : null;
+        setSession(next);
+        if (next) {
+          setWalletAccount(next.account);
+          window.sessionStorage.setItem(walletAccountKey, next.account);
+        }
       })
       .catch(() => { if (active) setSession(null); }); };
     refreshSession();
     window.addEventListener("focus", refreshSession);
+    const timer = window.setInterval(() => { if (!document.hidden) refreshSession(); }, 20_000);
 
     const onSessionChanged = (event: Event) => {
       const detail = (event as CustomEvent<WalletSession | null>).detail;
@@ -45,12 +56,15 @@ export function AccountMenu() {
       }
       if (active && detail?.authenticated && typeof detail.account === "string") {
         setSession(detail);
+        setWalletAccount(detail.account);
+        window.sessionStorage.setItem(walletAccountKey, detail.account);
       }
     };
     window.addEventListener("auditor:session-changed", onSessionChanged);
 
     return () => {
       active = false;
+      window.clearInterval(timer);
       window.removeEventListener("focus", refreshSession);
       window.removeEventListener("auditor:session-changed", onSessionChanged);
     };
@@ -81,7 +95,26 @@ export function AccountMenu() {
     setBusy(true);
     setError(null);
     try {
-      setSession(await signInWithConcordium());
+      const account = await connectConcordiumWallet();
+      window.sessionStorage.setItem(walletAccountKey, account);
+      setWalletAccount(account);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Wallet connection was cancelled or failed.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function signIn() {
+    if (busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const authenticated = await signInWithConcordium();
+      setSession(authenticated);
+      setWalletAccount(authenticated.account);
+      window.sessionStorage.setItem(walletAccountKey, authenticated.account);
+      setMenuOpen(false);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Wallet sign-in was cancelled or failed.");
     } finally {
@@ -104,6 +137,8 @@ export function AccountMenu() {
         return;
       }
       setSession(null);
+      setWalletAccount(null);
+      window.sessionStorage.removeItem(walletAccountKey);
       setMenuOpen(false);
       window.dispatchEvent(new CustomEvent("auditor:session-changed", { detail: null }));
     } catch {
@@ -115,13 +150,13 @@ export function AccountMenu() {
 
   return (
     <div ref={wrapRef} className="account-menu-wrap">
-      {!session ? (
+      {!walletAccount && !session ? (
         <button
           type="button"
           className="header-connect-btn focus-ring"
           onClick={connectConcordium}
           disabled={busy}
-          aria-label="Connect Concordium wallet and sign in"
+          aria-label="Connect Concordium wallet"
         >
           <Wallet size={15} aria-hidden="true" />
           <span className="header-connect-label">{busy ? "Check your wallet…" : "Connect Concordium"}</span>
@@ -133,15 +168,15 @@ export function AccountMenu() {
             className="header-avatar-btn focus-ring"
             aria-haspopup="menu"
             aria-expanded={menuOpen}
-            aria-label={`Account menu for ${shortAddress(session.account)}`}
+            aria-label={`Account menu for ${shortAddress(walletAccount ?? session!.account)}`}
             onClick={() => setMenuOpen(open => !open)}
           >
-            <span className="header-avatar-mark" aria-hidden="true">{session.account.slice(0, 2).toUpperCase()}</span>
+            <span className="header-avatar-mark" aria-hidden="true">{(walletAccount ?? session!.account).slice(0, 2).toUpperCase()}</span>
           </button>
           {menuOpen && (
             <div className="account-dropdown" role="menu" aria-label="Connected Concordium account">
               <div className="account-dropdown-head">
-                <strong className="mono-data" data-testid="connected-account">{shortAddress(session.account)}</strong>
+                <strong className="mono-data" data-testid="connected-account">{shortAddress(walletAccount ?? session!.account)}</strong>
               </div>
               <div className="account-dropdown-links">
                 <Link href="/profile" className="account-dropdown-item focus-ring" role="menuitem" onClick={() => setMenuOpen(false)}>
@@ -154,7 +189,7 @@ export function AccountMenu() {
                   <SlidersHorizontal size={15} aria-hidden="true" />
                   <span>Create a program</span>
                 </Link>
-                <button
+                {session ? <button
                   type="button"
                   className="account-dropdown-item account-signout focus-ring"
                   role="menuitem"
@@ -163,7 +198,16 @@ export function AccountMenu() {
                 >
                   <LogOut size={15} aria-hidden="true" />
                   <span>Sign out</span>
-                </button>
+                </button> : <button
+                  type="button"
+                  className="account-dropdown-item focus-ring"
+                  role="menuitem"
+                  disabled={busy}
+                  onClick={() => void signIn()}
+                >
+                  <LogIn size={15} aria-hidden="true" />
+                  <span>{busy ? "Signing in…" : "Sign in to Auditor"}</span>
+                </button>}
               </div>
             </div>
           )}

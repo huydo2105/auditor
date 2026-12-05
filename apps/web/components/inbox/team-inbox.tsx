@@ -232,8 +232,10 @@ export function TeamInbox({ embedded = false }: { embedded?: boolean } = {}) {
     window.addEventListener("auditor:session-changed", onSessionChanged);
     window.addEventListener("focus", onFocus);
     document.addEventListener("visibilitychange", onVisible);
+    const timer = window.setInterval(() => { if (!document.hidden) void loadInbox(false); }, 20_000);
     return () => {
       active = false;
+      window.clearInterval(timer);
       ++requests.current;
       window.removeEventListener("auditor:session-changed", onSessionChanged);
       window.removeEventListener("focus", onFocus);

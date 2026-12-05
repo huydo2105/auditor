@@ -39,11 +39,10 @@ export function ProjectTables({ embedded = false, unavailable = false }: { embed
   useEffect(() => {
     if (unavailable) return;
     let active = true;
-    async function load() {
-      setLoading(true);
+    async function load(withSpinner = true) {
+      if (withSpinner) setLoading(true);
       setError("");
-      setOwned([]);
-      setInvited([]);
+      if (withSpinner) { setOwned([]); setInvited([]); }
       try {
         const response = await fetch("/v1/auth/me", { credentials: "same-origin", cache: "no-store" });
         if (!response.ok) throw new Error("Projects could not be loaded. Try again.");
@@ -61,9 +60,12 @@ export function ProjectTables({ embedded = false, unavailable = false }: { embed
       } finally { if (active) setLoading(false); }
     }
     void load();
-    window.addEventListener("auditor:session-changed", load);
-    window.addEventListener("focus", load);
-    return () => { active = false; window.removeEventListener("auditor:session-changed", load); window.removeEventListener("focus", load); };
+    const onSessionChanged = () => { setOwned([]); setInvited([]); void load(); };
+    const onFocus = () => { void load(false); };
+    const timer = window.setInterval(() => { if (!document.hidden) void load(false); }, 20_000);
+    window.addEventListener("auditor:session-changed", onSessionChanged);
+    window.addEventListener("focus", onFocus);
+    return () => { active = false; window.clearInterval(timer); window.removeEventListener("auditor:session-changed", onSessionChanged); window.removeEventListener("focus", onFocus); };
   }, [refresh, unavailable]);
 
   function switchWithKeyboard(event: KeyboardEvent<HTMLButtonElement>) {
