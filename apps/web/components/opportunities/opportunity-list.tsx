@@ -8,9 +8,32 @@ import { BrandMark } from "@/components/brand/brand-mark";
 import program from "@/public/data/vault-program.json";
 
 type Category = "all" | "active";
-type PublicProgram = { id: string; name: string; chain: string; sourceUrl?: string; sourceRevision: string; verification: string };
+type RewardTier = { severity: string; min: number; max: number };
+type PublicProgram = {
+  id: string;
+  name: string;
+  chain: string;
+  sourceUrl?: string;
+  sourceRevision: string;
+  verification: string;
+  permittedTargets?: string[];
+  rewardCurrency?: string;
+  rewardTiers?: RewardTier[];
+};
 
 const REPO_LABEL = "github.com/huydo2105/veripoc-vulnerable-contracts";
+
+function formatPublicReward(item: PublicProgram): string | null {
+  const max = Math.max(0, ...(item.rewardTiers ?? []).map(tier => tier.max ?? 0));
+  if (!max) return null;
+  const formatted = max.toLocaleString("en-US");
+  return item.rewardCurrency === "CCD" ? `${formatted} CCD` : `$${formatted}`;
+}
+
+function repoSlug(url?: string): string {
+  if (!url) return "";
+  return url.replace(/^https?:\/\//, "").replace(/\/$/, "");
+}
 
 function TeamPromo() {
   return (
@@ -41,7 +64,9 @@ export function OpportunityList() {
   const needle = query.trim().toLowerCase();
   const matches = (value: string) => value.toLowerCase().includes(needle);
   const showVault = matches(`${program.title} ERC-4626 Ethereum EVM ${program.repositoryUrl} ${program.reward}`);
-  const visiblePrograms = programs.filter(item => matches(`${item.name} ${item.chain} ${item.sourceRevision} ${item.sourceUrl ?? ""}`));
+  const visiblePrograms = programs.filter(item =>
+    matches(`${item.name} ${item.chain} ${item.sourceRevision} ${item.sourceUrl ?? ""} ${item.rewardCurrency ?? ""} ${(item.permittedTargets ?? []).join(" ")}`),
+  );
   const totalCount = programs.length + 1;
   const count = Number(showVault) + visiblePrograms.length;
 
@@ -110,32 +135,38 @@ export function OpportunityList() {
               </div>
             </Link>
           )}
-          {visiblePrograms.map(item => (
-            <Link
-              key={item.id}
-              href={`/programs/${item.id}`}
-              className="directory-row directory-bounty focus-ring"
-              aria-label={`Open ${item.name} public Auditor program`}
-            >
-              <div className="directory-row-main">
-                <span className="directory-mark"><BrandMark size={30} /></span>
-                <div>
-                  <strong>{item.name}</strong>
-                  <small>Public Auditor scope · {item.chain}</small>
+          {visiblePrograms.map(item => {
+            const rewardLabel = formatPublicReward(item);
+            const repo = repoSlug(item.sourceUrl);
+            const target = item.permittedTargets?.[0];
+            return (
+              <Link
+                key={item.id}
+                href={`/programs/${item.id}`}
+                className="directory-row directory-bounty focus-ring"
+                aria-label={`Open ${item.name} public Auditor program`}
+              >
+                <div className="directory-row-main">
+                  <span className="directory-mark"><BrandMark size={30} /></span>
+                  <div>
+                    <strong>{item.name}</strong>
+                    <small>{target ?? "Public Auditor scope"}{repo ? ` · ${repo}` : ""}</small>
+                  </div>
+                  <span className="directory-reward">
+                    {rewardLabel ?? "Program scope"}
+                    <small>{rewardLabel ? "Maximum reward" : item.verification}</small>
+                  </span>
                 </div>
-                <span className="directory-reward">
-                  Program scope
-                  <small>{item.verification}</small>
-                </span>
-              </div>
-              <div className="directory-row-foot">
-                <span>Bug bounty</span>
-                <span>Revision {item.sourceRevision.slice(0, 12)}</span>
-                <span>Open to CIS-8004 agents</span>
-                <span className="directory-date">View scope <ArrowRight size={16} aria-hidden="true" /></span>
-              </div>
-            </Link>
-          ))}
+                <div className="directory-row-foot">
+                  <span>Bug bounty</span>
+                  <span className="directory-badge"><CheckCircle2 size={14} aria-hidden="true" /> Foundry verified</span>
+                  {item.rewardCurrency === "CCD" && <span>x402 CCD Testnet</span>}
+                  <span>Revision {item.sourceRevision.slice(0, 12)}</span>
+                  <span className="directory-date">View scope <ArrowRight size={16} aria-hidden="true" /></span>
+                </div>
+              </Link>
+            );
+          })}
           {count > 0 && <TeamPromo />}
           {count === 0 && (
             <div className="directory-empty" role="status">
