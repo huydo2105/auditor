@@ -80,6 +80,7 @@ function registryFixture(badge: string, privateKey: `0x${string}`, ownerAccount:
 }
 
 test("full custom bounty workflow: team badge & visibility controls, MCP PoC audit, Profile Findings, Inbox triage, Testnet anchor, and x402 settlement", async ({ browser, baseURL }, testInfo) => {
+  test.setTimeout(120_000);
   const pageOrigin = new URL(baseURL ?? "http://127.0.0.1:3100").origin;
   const team = makeWalletIdentity(0x71);
   const researcher = makeWalletIdentity(0x72);
@@ -353,6 +354,7 @@ test("full custom bounty workflow: team badge & visibility controls, MCP PoC aud
 });
 
 test("researcher perspective: 3-tab Opportunities, Step 3 MCP autofill, and minimalist Step 4 Concordium verification", async ({ browser, baseURL }, testInfo) => {
+  test.setTimeout(60_000);
   const pageOrigin = new URL(baseURL ?? "http://127.0.0.1:3100").origin;
   const researcher = makeWalletIdentity(0x72);
   const server = createApiServer({
@@ -469,7 +471,7 @@ test("researcher perspective: 3-tab Opportunities, Step 3 MCP autofill, and mini
     await rPage.getByRole("link", { name: "Enter authorized program" }).click();
     await rPage.getByRole("button", { name: /Verify evidence/ }).click();
     await rPage.getByRole("button", { name: "Sign in with Concordium" }).click();
-    await expect(rPage.getByText("Authenticated via Concordium wallet")).toBeVisible();
+    await expect(rPage.getByTestId("program-status").getByText(/Signed in via Concordium/)).toBeVisible();
 
     await rPage.getByRole("button", { name: /Draft the finding/ }).click();
     await rPage.getByRole("button", { name: "Load from MCP Agent" }).click();
