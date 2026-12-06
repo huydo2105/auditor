@@ -71,7 +71,7 @@ const PROGRAM_BASE = "/v1/programs/demo-vault";
 /** Embedded program-scoped Demo Vault console used inside Step 4 of the Demo Vault wizard. */
 export function ProgramConsole({ onSubmissionChange, onJobChange, draftReport }: ProgramConsoleProps) {
   const [fixture, setFixture] = useState<Fixture>("vulnerable");
-  const [token, setToken] = useState("");
+  const token = "";
   const [walletSession, setWalletSession] = useState<{ account: string; csrfToken: string } | null>(null);
   const [actor, setActor] = useState<Actor | null>(null);
   const [program, setProgram] = useState<Program | null>(null);
@@ -160,29 +160,6 @@ export function ProgramConsole({ onSubmissionChange, onJobChange, draftReport }:
     };
   }, [refreshScope, recordJob]);
 
-  function clearTimers() {
-    for (const timer of timers.current) window.clearTimeout(timer);
-    timers.current.clear();
-  }
-
-  function resetLoadedState() {
-    clearTimers();
-    pendingSubmissionKey.current = null;
-    pendingJobKeys.current = {};
-    currentIdRef.current = null;
-    setActor(null);
-    setProgram(null);
-    setSubmissions([]);
-    setJobs({});
-    setLastByFixture({});
-    setCurrentId(null);
-    setMessage("");
-    setStatusNote("");
-    setCanRetryStatus(false);
-    onSubmissionChange?.(null);
-    onJobChange?.(null);
-  }
-
   async function inspect(id: string, apiToken = token, selectJob = true) {
     try {
       const data = (await requestVerificationApi(`${PROGRAM_BASE}/jobs/${id}`, apiToken)) as {
@@ -244,45 +221,6 @@ export function ProgramConsole({ onSubmissionChange, onJobChange, draftReport }:
       if (mounted.current) setStatusNote(`Signed in via Concordium (${session.account.slice(0, 8)}…).`);
     } catch (error) {
       if (mounted.current) setMessage(error instanceof Error ? error.message : "Wallet sign-in failed.");
-    } finally {
-      if (mounted.current) setBusy(false);
-    }
-  }
-
-  async function openProgram() {
-    if (busy) return;
-    const activeToken = token.trim();
-    if (!activeToken && !walletSession) {
-      setMessage("Enter a local program token before opening the authorized program.");
-      tokenInput.current?.focus();
-      return;
-    }
-    setBusy(true);
-    setMessage("");
-    setStatusNote("");
-    setCanRetryStatus(false);
-    clearTimers();
-    try {
-      const { scope, listing } = await refreshScope(activeToken);
-      if (!mounted.current) return;
-      const allJobIds = listing.submissions.flatMap(item => item.jobIds);
-      let newestJob: Job | null = null;
-      for (const id of allJobIds) {
-        const loaded = await inspect(id, activeToken, true);
-        if (loaded) newestJob = loaded;
-      }
-      if (!newestJob) {
-        currentIdRef.current = null;
-        setCurrentId(null);
-        onJobChange?.(null);
-      }
-      setStatusNote(
-        scope.actor.role === "team"
-          ? "Opened protected program view as team owner. You can inspect submitted claims and private evidence."
-          : "Opened Demo Vault program as invited researcher."
-      );
-    } catch (error) {
-      if (mounted.current) setMessage(error instanceof Error ? error.message : "Program unavailable");
     } finally {
       if (mounted.current) setBusy(false);
     }
