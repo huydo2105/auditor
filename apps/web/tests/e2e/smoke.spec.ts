@@ -54,7 +54,7 @@ for (const width of [1440, 1024, 390, 320]) {
     await expect(page.locator(".agent-board tbody tr")).toHaveCount(1);
     expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
     await page.goto("/opportunities/demo-vault");
-    await expect(page.getByRole("heading", { name: "VeriPoC Vault Bug Bounty" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Auditor Vault Bug Bounty" })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
     await page.goto("/submit-report");
     await expect(page.getByRole("heading", { name: /Turn an agent finding.*into evidence/ })).toBeVisible();
@@ -193,7 +193,7 @@ test("brief and config buttons confirm copying independently, then reset", async
   await expect(page.getByRole("button", { name: "Copy config" })).toBeVisible();
 });
 
-test("directory shows VeriPoC Vault Bug Bounty with GitHub repository and excludes third-party listings", async ({ page }) => {
+test("directory shows Auditor Vault Bug Bounty with GitHub repository and excludes third-party listings", async ({ page }) => {
   await page.goto("/get-started");
   await expect(page.locator(".directory-bounty")).toHaveCount(1);
   await expect(page.locator(".directory-source")).toHaveCount(0);
@@ -205,7 +205,7 @@ test("directory shows VeriPoC Vault Bug Bounty with GitHub repository and exclud
   await expect(page.getByRole("status")).toContainText("No matching entries");
   await page.getByRole("searchbox", { name: "Search opportunities" }).clear();
   await page.getByRole("group", { name: "Opportunity category" }).getByRole("button", { name: /All/ }).click();
-  await page.getByRole("link", { name: "Open VeriPoC Vault Bug Bounty details" }).click();
+  await page.getByRole("link", { name: "Open Auditor Vault Bug Bounty details" }).click();
   await expect(page).toHaveURL(/\/opportunities\/demo-vault$/);
 });
 

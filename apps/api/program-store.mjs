@@ -81,7 +81,7 @@ export const DEFAULT_PUBLIC_BOUNTIES = [
   {
     id: "11111111-402c-4ccd-8001-000000000001",
     ownerAccount: "4kL7NH18ytDXaKsoHZi8mfRC9LfNC9meiATmoqs2n2NnBZskhm",
-    name: "VeriPoC Reentrancy Vault Bounty",
+    name: "Auditor Reentrancy Vault Bounty",
     sourceUrl: "https://github.com/huydo2105/veripoc-vulnerable-contracts",
     sourceRevision: "361349bae6c0b77bcdd7f66c2504063bbdab40a4",
     chain: "evm-testnet",
@@ -117,7 +117,7 @@ export const DEFAULT_PUBLIC_BOUNTIES = [
   {
     id: "22222222-402c-4ccd-8002-000000000002",
     ownerAccount: "4kL7NH18ytDXaKsoHZi8mfRC9LfNC9meiATmoqs2n2NnBZskhm",
-    name: "VeriPoC Flash Loan Oracle Pool Bounty",
+    name: "Auditor Flash Loan Oracle Pool Bounty",
     sourceUrl: "https://github.com/huydo2105/veripoc-vulnerable-contracts",
     sourceRevision: "361349bae6c0b77bcdd7f66c2504063bbdab40a4",
     chain: "evm-testnet",

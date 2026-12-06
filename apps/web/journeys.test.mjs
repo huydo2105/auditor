@@ -22,7 +22,7 @@ test("homepage shows the workflow and dedicated leaderboard remains illustrative
   assert.doesNotMatch(home, /Choose your path|Two perspectives|Explore workflow|scanner dashboard|scan contract|type="file"/i);
 });
 
-test("opportunities show VeriPoC bounty with GitHub repository and exclude third-party bounties", () => {
+test("opportunities show Auditor bounty with GitHub repository and exclude third-party bounties", () => {
   assert.match(read("./app/get-started/page.tsx"), /OpportunityList/);
   assert.match(read("./app/opportunities/demo-vault/page.tsx"), /<RoleJourney \/>/);
   const list = read("./components/opportunities/opportunity-list.tsx");

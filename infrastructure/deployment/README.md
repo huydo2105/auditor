@@ -1,22 +1,22 @@
 # Public Deployment Guide
 
-VeriPoC splits cleanly into two public services:
+Auditor splits cleanly into two public services:
 
-1. **`veripoc-web` (`apps/web`)** — Public Next.js UI & same-origin proxy (`/v1/*` -> `AUDITOR_API_ORIGIN`).
-2. **`veripoc-api` (`apps/api/start.mjs`)** — Verification API, Concordium wallet/CIS-8004 badge verification, x402 Testnet CCD settlement, and seeded public bounties (`AUDITOR_SEED_PUBLIC_BOUNTIES=true`).
+1. **`auditor-web` (`apps/web`)** — Public Next.js UI & same-origin proxy (`/v1/*` -> `AUDITOR_API_ORIGIN`).
+2. **`auditor-api` (`apps/api/start.mjs`)** — Verification API, Concordium wallet/CIS-8004 badge verification, x402 Testnet CCD settlement, and seeded public bounties (`AUDITOR_SEED_PUBLIC_BOUNTIES=true`).
 
 ---
 
 ## Option 1 — Render Blueprint (Fastest 1-Click Deploy)
 
-`render.yaml` at the repository root defines both services (`veripoc-api` and `veripoc-web`):
+`render.yaml` at the repository root defines both services (`auditor-api` and `auditor-web`):
 
 1. Push `main` to GitHub (`https://github.com/huydo2105/auditor`).
 2. In the [Render Dashboard](https://dashboard.render.com), choose **New -> Blueprint** and select `huydo2105/auditor`.
-3. Once Render creates `veripoc-web` and `veripoc-api`, set `AUDITOR_ALLOWED_ORIGINS` on `veripoc-api` to your public `veripoc-web` URL (e.g., `https://veripoc-web.onrender.com`).
-4. Optional real Concordium Testnet anchoring: set `CONCORDIUM_ANCHOR_ENABLED=true`, `CONCORDIUM_ANCHOR_ACCOUNT`, and `CONCORDIUM_ANCHOR_KEY` on `veripoc-api`.
+3. Once Render creates `auditor-web` and `auditor-api`, set `AUDITOR_ALLOWED_ORIGINS` on `auditor-api` to your public `auditor-web` URL (e.g., `https://auditor-web.onrender.com`).
+4. Optional real Concordium Testnet anchoring: set `CONCORDIUM_ANCHOR_ENABLED=true`, `CONCORDIUM_ANCHOR_ACCOUNT`, and `CONCORDIUM_ANCHOR_KEY` on `auditor-api`.
 
-> **Note on Foundry Docker execution:** Render's standard Node runtime does not expose a Docker socket for live `auditor-foundry-worker` containers. For live public container execution, run `veripoc-api` on a VM/VPS (Fly.io Machines, Railway Docker, DigitalOcean, or AWS EC2) with `infrastructure/docker/foundry-worker.Dockerfile` built locally, and point `AUDITOR_API_ORIGIN` from Vercel/Render to `https://<your-api-domain>`.
+> **Note on Foundry Docker execution:** Render's standard Node runtime does not expose a Docker socket for live `auditor-foundry-worker` containers. For live public container execution, run `auditor-api` on a VM/VPS (Fly.io Machines, Railway Docker, DigitalOcean, or AWS EC2) with `infrastructure/docker/foundry-worker.Dockerfile` built locally, and point `AUDITOR_API_ORIGIN` from Vercel/Render to `https://<your-api-domain>`.
 
 ---
 
