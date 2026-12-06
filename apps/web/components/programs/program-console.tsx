@@ -455,47 +455,14 @@ export function ProgramConsole({ onSubmissionChange, onJobChange, draftReport }:
             fixture={fixture}
             onSelect={setFixture}
             title="Select fixture & run verification"
-            footerNote="Offline Foundry sandbox · deterministic SHA-256 receipt"
           >
             <div className="space-y-4 border-t border-line pt-5">
-              {walletSession && !token.trim() && (
-                <p className="text-sm text-forest">
-                  Authenticated via Concordium wallet (<code>{walletSession.account.slice(0, 8)}…</code>).
-                </p>
-              )}
-              <div>
-                <label htmlFor="program-token" className="mb-2 block text-xs font-semibold text-forest">
-                  Local program token
-                </label>
-                <input
-                  id="program-token"
-                  ref={tokenInput}
-                  type="password"
-                  autoComplete="off"
-                  spellCheck={false}
-                  value={token}
-                  onChange={event => {
-                    setToken(event.target.value);
-                    resetLoadedState();
-                  }}
-                  className="focus-ring w-full rounded-lg border border-line bg-surface px-3 py-2.5 text-sm"
-                  placeholder={walletSession ? "Optional if already signed in with Concordium" : "Paste your invited researcher or team token"}
-                />
-              </div>
               <div className="flex flex-wrap gap-3">
                 {!walletSession && !token.trim() && (
                   <Button type="button" variant="outline" onClick={() => void signInWithWallet()} disabled={busy}>
                     Sign in with Concordium
                   </Button>
                 )}
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => void openProgram()}
-                  disabled={(!token.trim() && !walletSession) || busy}
-                >
-                  Open authorized program
-                </Button>
                 <Button type="button" onClick={() => void submitAndVerify()} disabled={busy}>
                   {busy ? "Submitting…" : "Submit & Verify PoC"}
                   <ArrowRight size={16} aria-hidden="true" />

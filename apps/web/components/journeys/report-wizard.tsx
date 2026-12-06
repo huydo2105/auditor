@@ -83,12 +83,19 @@ export function ReportWizard({ unlockAllSteps = false }: { unlockAllSteps?: bool
   const [draft, setDraft] = useState<Draft>(emptyDraft);
   const [error, setError] = useState("");
   const [copyStatus, setCopyStatus] = useState("");
+  const [copied, setCopied] = useState({ brief: false, config: false });
   const [mcpStatus, setMcpStatus] = useState("");
   const [loadingMcp, setLoadingMcp] = useState(false);
   const [submittedClaim, setSubmittedClaim] = useState<ProgramSubmission | null>(null);
   const [latestJob, setLatestJob] = useState<Job | null>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
   const navigated = useRef(false);
+  const copyTimers = useRef<{ brief?: number; config?: number }>({});
+
+  useEffect(() => () => {
+    window.clearTimeout(copyTimers.current.brief);
+    window.clearTimeout(copyTimers.current.config);
+  }, []);
 
   useEffect(() => {
     if (navigated.current) titleRef.current?.focus();
@@ -150,15 +157,24 @@ export function ReportWizard({ unlockAllSteps = false }: { unlockAllSteps?: bool
     goTo(3);
   }
 
-  async function copyText(text: string, success: string) {
+  async function copyText(text: string, success: string, target: "brief" | "config") {
     try {
       await navigator.clipboard.writeText(text);
       setCopyStatus(success);
+      window.clearTimeout(copyTimers.current[target]);
+      setCopied(current => ({ ...current, [target]: true }));
+      copyTimers.current[target] = window.setTimeout(() => {
+        setCopied(current => ({ ...current, [target]: false }));
+      }, 2000);
     } catch {
-      setCopyStatus("Clipboard unavailable. Select and copy the brief below.");
+      window.clearTimeout(copyTimers.current[target]);
+      setCopied(current => ({ ...current, [target]: false }));
+      setCopyStatus(target === "brief"
+        ? "Clipboard unavailable. Select and copy the brief below."
+        : "Clipboard unavailable. Select and copy the config below.");
     }
   }
-  const copyBrief = () => copyText(agentBrief, "Agent brief copied. Review it before sharing with your own agent.");
+  const copyBrief = () => copyText(agentBrief, "", "brief");
 
   const lifecycle = describeFindingStatus(submittedClaim, latestJob);
 
@@ -260,8 +276,8 @@ export function ReportWizard({ unlockAllSteps = false }: { unlockAllSteps?: bool
               </div>
               <div className="report-brief-header">
                 <h3>Copyable agent brief</h3>
-                <button type="button" className="report-secondary focus-ring" onClick={() => void copyBrief()}>
-                  <Clipboard size={16} aria-hidden="true" /> Copy brief
+                <button type="button" className="report-secondary focus-ring min-w-[7.5rem]" onClick={() => void copyBrief()}>
+                  {copied.brief ? <Check size={16} aria-hidden="true" /> : <Clipboard size={16} aria-hidden="true" />} {copied.brief ? "Copied" : "Copy brief"}
                 </button>
               </div>
               <pre className="report-agent-brief">{agentBrief}</pre>
@@ -270,8 +286,8 @@ export function ReportWizard({ unlockAllSteps = false }: { unlockAllSteps?: bool
               </p>
               <div className="report-brief-header">
                 <h3>MCP config for your agent</h3>
-                <button type="button" className="report-secondary focus-ring" onClick={() => void copyText(mcpConfig, "MCP config copied. Fill in your badge, domain and key locally.")}>
-                  <Clipboard size={16} aria-hidden="true" /> Copy config
+                <button type="button" className="report-secondary focus-ring min-w-[7.5rem]" onClick={() => void copyText(mcpConfig, "", "config")}>
+                  {copied.config ? <Check size={16} aria-hidden="true" /> : <Clipboard size={16} aria-hidden="true" />} {copied.config ? "Copied" : "Copy config"}
                 </button>
               </div>
               <pre className="report-mcp-config">{mcpConfig}</pre>
