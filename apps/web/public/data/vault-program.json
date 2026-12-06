@@ -2,6 +2,13 @@
   "status": "active",
   "title": "VeriPoC Vault Bug Bounty",
   "reward": "50,000 CCD",
+  "deposit": "0 CCD",
+  "identity": "Concordium wallet",
+  "severityTiers": [
+    { "severity": "Critical", "reward": "50,000 CCD", "tone": "critical" },
+    { "severity": "High", "reward": "15,000 CCD", "tone": "high" },
+    { "severity": "Medium", "reward": "5,000 CCD", "tone": "medium" }
+  ],
   "repositoryUrl": "https://github.com/huydo2105/veripoc-vulnerable-contracts",
   "target": "contracts/evm/FixtureVault.sol",
   "poc": "test/TrustedVaultWorker.t.sol",

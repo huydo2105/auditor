@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Inbox, LogIn, LogOut, SlidersHorizontal, UserRound, Wallet } from "lucide-react";
 import { toast } from "sonner";
-import { connectConcordiumWallet, signInWithConcordium, type WalletSession } from "@/lib/wallet-session";
+import { signInWithConcordium, type WalletSession } from "@/lib/wallet-session";
 
 
 function shortAddress(account: string): string {
@@ -92,20 +92,6 @@ export function AccountMenu() {
   }, [menuOpen, error]);
 
   async function connectConcordium() {
-    setBusy(true);
-    setError(null);
-    try {
-      const account = await connectConcordiumWallet();
-      window.sessionStorage.setItem(walletAccountKey, account);
-      setWalletAccount(account);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Wallet connection was cancelled or failed.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function signIn() {
     if (busy) return;
     setBusy(true);
     setError(null);
@@ -121,6 +107,8 @@ export function AccountMenu() {
       setBusy(false);
     }
   }
+
+  const signIn = connectConcordium;
 
   async function signOut() {
     if (!session || busy) return;
