@@ -50,15 +50,12 @@ test("catalog has ten distinct pinned GitHub source references across two ecosys
   }
 });
 
-test("catalog cards never route external sources to Auditor submission or execution", () => {
+test("opportunity directory never routes external sources to Auditor submission or execution", () => {
   const component = readFileSync(new URL("./components/opportunities/opportunity-list.tsx", import.meta.url), "utf8");
-  assert.match(component, /github\.com\/\$\{source\.repository\}\/tree\/\$\{source\.revision\}/);
-  assert.match(component, /target="_blank" rel="noopener noreferrer"/);
+  assert.match(component, /github\.com\/huydo2105\/veripoc-vulnerable-contracts/);
   assert.doesNotMatch(component, /Filter by ecosystem/);
-  assert.match(component, /Bug bounties/);
-  const sourceRow = component.match(/function SourceRow\([\s\S]*?\n}\n/)?.[0];
-  assert.ok(sourceRow);
-  assert.doesNotMatch(sourceRow, /fetch\(|type="file"|href="\/submit-report"|href="\/verify"/);
+  assert.match(component, /Active bounties/);
+  assert.doesNotMatch(component, /fetch\(["']\/submit-report|type="file"|href="\/verify"/);
 });
 
 test("external bounty joins through a guarded local draft, not the vault verifier", () => {

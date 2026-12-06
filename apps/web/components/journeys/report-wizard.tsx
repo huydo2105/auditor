@@ -2,11 +2,11 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, ArrowRight, Bot, Check, Clipboard, Download, FileCode2, FileText, ShieldCheck } from "lucide-react";
+import { ArrowLeft, ArrowRight, Bot, Check, Clipboard, Download, ExternalLink, FileCode2, FileText, ShieldCheck } from "lucide-react";
 import { ProgramConsole, type ProgramSubmission } from "@/components/programs/program-console";
 import type { Job } from "@/lib/types";
 import program from "@/public/data/vault-program.json";
-import { FIXTURES, VERDICTS } from "@/state.mjs";
+import { VERDICTS } from "@/state.mjs";
 
 type Draft = { title: string; location: string; cause: string; impact: string; invariant: string; reproduction: string; tools: string };
 type DraftKey = keyof Draft;
@@ -31,13 +31,15 @@ const stages = [
   { title: "Verify evidence", icon: ShieldCheck },
 ] as const;
 
-const agentBrief = `Auditor researcher brief — reviewed local vault fixture
+const agentBrief = `Auditor researcher brief — ${program.title}
 
-Authorization boundary: Investigate contracts/evm/FixtureVault.sol (SHA-256 ${targetSha256}) and test/TrustedVaultWorker.t.sol.
+Repository: ${program.repositoryUrl}
+Target contract: ${program.target} (SHA-256 ${targetSha256})
+PoC reference: ${program.poc}
 
-Goal: Review donation-driven share inflation in the ERC-4626-style vault (VulnerableVault vs PatchedVault). Focus on share accounting, deposit ordering, rounding, and ensuring a victim deposit cannot mint zero shares after a donation.
+Goal: Investigate donation-driven share inflation and accounting vulnerabilities in the ERC-4626 vault. Focus on share accounting, deposit ordering, rounding, and proving whether a victim deposit can mint zero shares after a donation.
 
-Use your own model and tools locally or connect via MCP (packages/agent-gateway/mcp-server.mjs) using submit_finding and verify_poc. Return a report with claim title, location, root cause, impact, invariant, and reproduction steps.`;
+Use your own AI model and tools locally or connect via MCP (packages/agent-gateway/mcp-server.mjs) using submit_finding and verify_poc. Return a structured report with claim title, location, root cause, impact, security invariant, and reproduction steps.`;
 
 // Placeholders only: the agent's CIS-8 key must stay on the researcher's machine.
 const mcpConfig = JSON.stringify({
@@ -60,19 +62,19 @@ function describeFindingStatus(submittedClaim: ProgramSubmission | null, latestJ
     return {
       label: "Draft only — not yet submitted",
       detail:
-        "This finding is only an unsent draft in page memory. Enter an invited researcher token below to submit the reviewed claim to the Demo Vault program and run Foundry verification, or open the protected program view with the team token.",
+        "Submit your finding below to run isolated Foundry verification and generate a deterministic SHA-256 receipt.",
     };
   }
   if (latestJob?.state === "finished" && latestJob.result) {
     const verdict = VERDICTS[latestJob.result.status].label;
     return {
-      label: `Real worker verdict returned — ${verdict}`,
-      detail: `Submitted claim "${submittedClaim.claim}" (submission ${submittedClaim.id}) completed real Foundry execution for ${FIXTURES[latestJob.fixture].name} and returned verdict: ${verdict}.`,
+      label: `Foundry verification complete — ${verdict}`,
+      detail: `Submitted claim "${submittedClaim.claim}" (submission ${submittedClaim.id}) completed isolated Foundry execution and returned verdict: ${verdict}.`,
     };
   }
   return {
-    label: "Claim submitted — awaiting worker verdict",
-    detail: `Reviewed vault claim "${submittedClaim.claim}" (submission ${submittedClaim.id}) has been submitted privately to the Demo Vault program. Run a reviewed fixture or wait for the Foundry worker to finish.`,
+    label: "Claim submitted — awaiting Foundry verdict",
+    detail: `Finding "${submittedClaim.claim}" (submission ${submittedClaim.id}) has been submitted. Run Foundry verification below or wait for execution to finish.`,
   };
 }
 
@@ -229,15 +231,22 @@ export function ReportWizard({ unlockAllSteps = false }: { unlockAllSteps?: bool
                 Know what you may investigate.
               </h2>
               <p>
-                Explore the Demo Vault scope and pinned source commit before running your AI agent.
+                Review the repository, target contract, and verification rules before running your AI agent.
               </p>
               <dl className="report-scope-list">
+                <div>
+                  <dt>GitHub repository</dt>
+                  <dd>
+                    <a href={program.repositoryUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 text-forest underline underline-offset-4">
+                      {program.repositoryUrl} <ExternalLink size={14} aria-hidden="true" />
+                    </a>
+                  </dd>
+                </div>
                 <div><dt>Target source</dt><dd><code>{program.target}</code></dd></div>
                 <div><dt>Target SHA-256</dt><dd><code className="mono-data">{targetSha256}</code></dd></div>
-                <div><dt>Trusted PoC</dt><dd><code>{program.poc}</code></dd></div>
+                <div><dt>PoC test</dt><dd><code>{program.poc}</code></dd></div>
                 <div><dt>Environment</dt><dd>{program.environment}</dd></div>
                 <div><dt>Accepted input</dt><dd>{program.permittedInput}</dd></div>
-                <div><dt>Run quota</dt><dd>4 verification runs per server session</dd></div>
               </dl>
               <h3>In scope</h3>
               <ul>{program.inScope.map(item => <li key={item}>{item}</li>)}</ul>

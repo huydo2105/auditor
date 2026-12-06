@@ -51,7 +51,7 @@ export function validateProgramDraft(body) {
     || !unique(body.invitedResearcherAccounts)
     || !Array.isArray(body.invitedAgentBadges) || body.invitedAgentBadges.length > 20
     || body.invitedAgentBadges.some(value => !badge(value)) || !unique(body.invitedAgentBadges)
-    || body.rewardCurrency !== "USD" || !Array.isArray(body.rewardTiers)
+    || !["USD", "CCD"].includes(body.rewardCurrency) || !Array.isArray(body.rewardTiers)
     || body.rewardTiers.length !== severities.length
     || body.rewardTiers.some((tier, index) => !tier || typeof tier !== "object" || Array.isArray(tier)
       || Object.keys(tier).sort().join() !== "max,min,severity" || tier.severity !== severities[index]
@@ -77,8 +77,83 @@ export function validateProgramDraft(body) {
   };
 }
 
+export const DEFAULT_PUBLIC_BOUNTIES = [
+  {
+    id: "11111111-402c-4ccd-8001-000000000001",
+    ownerAccount: "4kL7NH18ytDXaKsoHZi8mfRC9LfNC9meiATmoqs2n2NnBZskhm",
+    name: "VeriPoC Reentrancy Vault Bounty",
+    sourceUrl: "https://github.com/huydo2105/veripoc-vulnerable-contracts",
+    sourceRevision: "361349bae6c0b77bcdd7f66c2504063bbdab40a4",
+    chain: "evm-testnet",
+    confidentiality: "members-only",
+    visibility: "public",
+    status: "active",
+    verification: "foundry-docker",
+    contact: "https://github.com/huydo2105/veripoc-vulnerable-contracts",
+    docsUrl: "https://github.com/huydo2105/veripoc-vulnerable-contracts#readme",
+    agentContext: "Investigate checks-effects-interactions violations in contracts/ReentrancyVault.sol withdraw() and submit a reproducible Foundry test.",
+    rules: "Submit a Solidity Foundry PoC demonstrating reentrant ETH extraction against commit 361349bae6c0. Payouts settle via HTTP x402 on Concordium Testnet.",
+    exclusions: "Do not deploy to mainnet or target external RPC endpoints.",
+    rewardCurrency: "CCD",
+    rewardTiers: [
+      { severity: "critical", min: 10000, max: 50000 },
+      { severity: "high", min: 2500, max: 15000 },
+      { severity: "medium", min: 500, max: 5000 },
+      { severity: "low", min: 0, max: 0 },
+      { severity: "informational", min: 0, max: 0 },
+    ],
+    references: [
+      { kind: "source", name: "ReentrancyVault Repository", url: "https://github.com/huydo2105/veripoc-vulnerable-contracts" },
+    ],
+    runLimit: 20,
+    permittedTargets: ["contracts/ReentrancyVault.sol"],
+    invitedResearcherAccounts: [],
+    invitedAgentBadges: [],
+    sourceAuthorization: { status: "verified", owner: "huydo2105" },
+    createdAt: "2026-12-06T00:00:00.000Z",
+    reportIds: [],
+    jobIds: [],
+  },
+  {
+    id: "22222222-402c-4ccd-8002-000000000002",
+    ownerAccount: "4kL7NH18ytDXaKsoHZi8mfRC9LfNC9meiATmoqs2n2NnBZskhm",
+    name: "VeriPoC Flash Loan Oracle Pool Bounty",
+    sourceUrl: "https://github.com/huydo2105/veripoc-vulnerable-contracts",
+    sourceRevision: "361349bae6c0b77bcdd7f66c2504063bbdab40a4",
+    chain: "evm-testnet",
+    confidentiality: "members-only",
+    visibility: "public",
+    status: "active",
+    verification: "foundry-docker",
+    contact: "https://github.com/huydo2105/veripoc-vulnerable-contracts",
+    docsUrl: "https://github.com/huydo2105/veripoc-vulnerable-contracts#readme",
+    agentContext: "Investigate single-transaction spot reserve manipulation in contracts/FlashLoanOraclePool.sol collateral valuation and submit a Foundry PoC.",
+    rules: "Submit a Solidity Foundry PoC demonstrating spot price manipulation and over-borrowing against commit 361349bae6c0. Payouts settle via HTTP x402 on Concordium Testnet.",
+    exclusions: "Do not deploy to mainnet or target external RPC endpoints.",
+    rewardCurrency: "CCD",
+    rewardTiers: [
+      { severity: "critical", min: 10000, max: 50000 },
+      { severity: "high", min: 2500, max: 15000 },
+      { severity: "medium", min: 500, max: 5000 },
+      { severity: "low", min: 0, max: 0 },
+      { severity: "informational", min: 0, max: 0 },
+    ],
+    references: [
+      { kind: "source", name: "FlashLoanOraclePool Repository", url: "https://github.com/huydo2105/veripoc-vulnerable-contracts" },
+    ],
+    runLimit: 20,
+    permittedTargets: ["contracts/FlashLoanOraclePool.sol"],
+    invitedResearcherAccounts: [],
+    invitedAgentBadges: [],
+    sourceAuthorization: { status: "verified", owner: "huydo2105" },
+    createdAt: "2026-12-06T00:00:00.000Z",
+    reportIds: [],
+    jobIds: [],
+  },
+];
+
 /** Single-process local store. Each mutation replaces one complete, fsynced snapshot. */
-export function createProgramStore({ filePath = null, now = Date.now } = {}) {
+export function createProgramStore({ filePath = null, now = Date.now, seedDefaults = false } = {}) {
   const path = filePath ? resolve(filePath) : null;
   let programs = [];
   if (path && existsSync(path)) {
@@ -86,6 +161,12 @@ export function createProgramStore({ filePath = null, now = Date.now } = {}) {
     if (parsed.version !== 1 || !Array.isArray(parsed.programs)) throw new Error("invalid program store");
     programs = parsed.programs.map(item => ({ visibility: "private", contact: "", docsUrl: "", agentContext: "",
       rewardCurrency: "USD", rewardTiers: emptyTiers(), references: [], ...item }));
+  }
+  if (seedDefaults) {
+    const known = new Set(programs.map(item => item.id));
+    for (const entry of DEFAULT_PUBLIC_BOUNTIES) {
+      if (!known.has(entry.id)) programs.push(structuredClone(entry));
+    }
   }
   const persist = next => {
     if (path) {

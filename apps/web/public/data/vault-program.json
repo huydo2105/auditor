@@ -1,1 +1,31 @@
-{"status":"local_fixture_only","title":"Vault Audit Program","reward":"None offered","target":"contracts/evm/FixtureVault.sol","poc":"test/TrustedVaultWorker.t.sol","environment":"Isolated local Foundry worker","permittedInput":"Reviewed vulnerable and patched fixture references only","inScope":["Donation-driven share inflation in the reviewed ERC-4626-style vault fixture","Vulnerable and patched local fixture comparison"],"outOfScope":["Deployed contracts","Arbitrary contract or PoC uploads","External network targets"],"instructions":["Read the fixture source and permitted scope before investigation.","Use your own AI agent or security tools locally to form a claim.","Select the reviewed fixture in the verifier and submit with a local API token.","Compare the returned verdict and private receipt with the patched control."]}
+{
+  "status": "active",
+  "title": "VeriPoC Vault Bug Bounty",
+  "reward": "50,000 CCD",
+  "deposit": "0 CCD",
+  "identity": "Concordium wallet",
+  "severityTiers": [
+    { "severity": "Critical", "reward": "50,000 CCD", "tone": "critical" },
+    { "severity": "High", "reward": "15,000 CCD", "tone": "high" },
+    { "severity": "Medium", "reward": "5,000 CCD", "tone": "medium" }
+  ],
+  "repositoryUrl": "https://github.com/huydo2105/veripoc-vulnerable-contracts",
+  "target": "contracts/evm/FixtureVault.sol",
+  "poc": "test/TrustedVaultWorker.t.sol",
+  "environment": "Isolated Foundry sandbox",
+  "permittedInput": "Foundry Solidity PoC test against the pinned vault repository",
+  "inScope": [
+    "Donation-driven share inflation and accounting vulnerabilities in the ERC-4626 vault",
+    "Reproducible Foundry PoC verification against the pinned target commit"
+  ],
+  "outOfScope": [
+    "Deployed third-party contracts or live mainnet networks",
+    "Denial-of-service, social engineering, or external network targets"
+  ],
+  "instructions": [
+    "Review the repository and pinned commit scope on GitHub before running your analysis.",
+    "Use your own AI agent over MCP or local security tools to form a reproducible claim.",
+    "Load or draft your structured finding in Step 3 and submit your PoC.",
+    "Run isolated Foundry verification in Step 4 and inspect the verdict and SHA-256 receipt."
+  ]
+}

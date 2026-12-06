@@ -1,0 +1,47 @@
+services:
+  - type: web
+    name: veripoc-api
+    runtime: node
+    plan: free
+    buildCommand: npm ci
+    startCommand: node apps/api/start.mjs
+    healthCheckPath: /v1/programs/public
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: AUDITOR_HOST
+        value: 0.0.0.0
+      - key: AUDITOR_TRUST_PROXY
+        value: "true"
+      - key: AUDITOR_SEED_PUBLIC_BOUNTIES
+        value: "true"
+      - key: AUDITOR_TEAM_ACCOUNTS
+        value: 4kL7NH18ytDXaKsoHZi8mfRC9LfNC9meiATmoqs2n2NnBZskhm
+      - key: VERIPOC_X402_RECIPIENT
+        value: 4kL7NH18ytDXaKsoHZi8mfRC9LfNC9meiATmoqs2n2NnBZskhm
+      - key: VERIPOC_X402_CAP
+        value: "100"
+      - key: AUDITOR_API_TOKEN
+        generateValue: true
+      - key: AUDITOR_TEAM_TOKEN
+        generateValue: true
+      - key: AUDITOR_RESEARCHER_TOKEN
+        generateValue: true
+      - key: AUDITOR_ALLOWED_ORIGINS
+        sync: false
+
+  - type: web
+    name: veripoc-web
+    runtime: node
+    plan: free
+    buildCommand: npm ci && npm run web:build
+    startCommand: npm run start --workspace @auditor/web -- -H 0.0.0.0 -p $PORT
+    healthCheckPath: /get-started
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: AUDITOR_API_ORIGIN
+        fromService:
+          type: web
+          name: veripoc-api
+          envVarKey: RENDER_EXTERNAL_URL

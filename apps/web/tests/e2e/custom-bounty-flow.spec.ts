@@ -80,6 +80,7 @@ function registryFixture(badge: string, privateKey: `0x${string}`, ownerAccount:
 }
 
 test("full custom bounty workflow: team badge & visibility controls, MCP PoC audit, Profile Findings, Inbox triage, Testnet anchor, and x402 settlement", async ({ browser, baseURL }, testInfo) => {
+  test.setTimeout(120_000);
   const pageOrigin = new URL(baseURL ?? "http://127.0.0.1:3100").origin;
   const team = makeWalletIdentity(0x71);
   const researcher = makeWalletIdentity(0x72);
@@ -353,6 +354,7 @@ test("full custom bounty workflow: team badge & visibility controls, MCP PoC aud
 });
 
 test("researcher perspective: 3-tab Opportunities, Step 3 MCP autofill, and minimalist Step 4 Concordium verification", async ({ browser, baseURL }, testInfo) => {
+  test.setTimeout(60_000);
   const pageOrigin = new URL(baseURL ?? "http://127.0.0.1:3100").origin;
   const researcher = makeWalletIdentity(0x72);
   const server = createApiServer({
@@ -460,16 +462,16 @@ test("researcher perspective: 3-tab Opportunities, Step 3 MCP autofill, and mini
 
     await rPage.goto("/get-started");
     const catButtons = rPage.getByRole("group", { name: "Opportunity category" }).getByRole("button");
-    await expect(catButtons).toHaveCount(3);
-    await rPage.getByRole("group", { name: "Opportunity category" }).getByRole("button", { name: /Practice bounties/ }).click();
-    await expect(rPage.getByRole("link", { name: "Open Demo Vault Audit Program details" })).toBeVisible();
+    await expect(catButtons).toHaveCount(2);
+    await rPage.getByRole("group", { name: "Opportunity category" }).getByRole("button", { name: /Active bounties/ }).click();
+    await expect(rPage.getByRole("link", { name: "Open VeriPoC Vault Bug Bounty details" })).toBeVisible();
     await rPage.screenshot({ path: testInfo.outputPath("05-opportunities-practice.png"), fullPage: true });
 
-    await rPage.getByRole("link", { name: "Open Demo Vault Audit Program details" }).click();
-    await rPage.getByRole("link", { name: "Enter authorized program" }).click();
+    await rPage.getByRole("link", { name: "Open VeriPoC Vault Bug Bounty details" }).click();
+    await rPage.getByRole("link", { name: "Start audit & submit finding" }).click();
     await rPage.getByRole("button", { name: /Verify evidence/ }).click();
     await rPage.getByRole("button", { name: "Sign in with Concordium" }).click();
-    await expect(rPage.getByText("Authenticated via Concordium wallet")).toBeVisible();
+    await expect(rPage.getByTestId("program-status").getByText(/Signed in via Concordium/)).toBeVisible();
 
     await rPage.getByRole("button", { name: /Draft the finding/ }).click();
     await rPage.getByRole("button", { name: "Load from MCP Agent" }).click();

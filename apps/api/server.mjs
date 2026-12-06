@@ -133,6 +133,7 @@ export function createApiServer({ token, teamToken, researcherToken, invitedRese
   x402Cap = Number(process.env.VERIPOC_X402_CAP ?? DEFAULT_X402_CAP),
   verifyPaymentOnChain = verifyConcordiumTestnetTx, checkNetwork = checkConcordiumTestnet,
   githubOAuth = createGitHubOAuth(),
+  seedPublicBounties = false,
   lifecycleAnchoring = process.env.AUDITOR_LIFECYCLE_ANCHORING !== "off" } = {}) {
   if (typeof token !== "string" || token.length < 32) throw new Error("AUDITOR_API_TOKEN must be at least 32 characters");
   const configured = [teamToken, researcherToken].filter(value => value !== undefined);
@@ -143,7 +144,7 @@ export function createApiServer({ token, teamToken, researcherToken, invitedRese
     || (invitedAgentBadges.length && (!agentDomain || !teamToken || !researcherToken)))
     throw new Error("signed agent access requires an explicit domain, invitation, and both program tokens");
   const walletAuth = createWalletAuthStore({ allowedOrigins, teamAccounts, invitedResearcherAccounts, lookupAccountInfo, now });
-  const programStore = createProgramStore({ filePath: programStorePath, now });
+  const programStore = createProgramStore({ filePath: programStorePath, now, seedDefaults: seedPublicBounties });
   const stateStore = createStateStore({ filePath: stateStorePath });
   const initialState = stateStore.load();
   const jobs = initialState.jobs;
@@ -807,9 +808,11 @@ export function createApiServer({ token, teamToken, researcherToken, invitedRese
           }
           const keys = [programChainKey(item.id), ...[...submissions.values()]
             .filter(sub => sub.programId === item.id).map(sub => findingChainKey(sub.id))];
-          const retried = await Promise.all(keys.flatMap(key => ledger.list(key)
-            .filter(entry => entry.status !== "anchored").map(entry => anchorQueue.retry(key, entry.payloadSha256))));
-          return json(res, 200, { retried: retried.filter(Boolean).map(publicAnchorView) });
+          const retried = keys.flatMap(key => ledger.list(key)
+            .filter(entry => entry.status === "failed" || entry.status === "unconfigured")
+            .map(entry => ({ key, digest: entry.payloadSha256 })));
+          for (const entry of retried) void anchorQueue.retry(entry.key, entry.digest);
+          return json(res, 202, { queued: retried.length });
         }
         if (req.method === "POST" && programParts.length === 2 && programParts[1] === "invitations") {
           const body = await readBody(req);

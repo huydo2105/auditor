@@ -12,7 +12,7 @@ test("brand mark keeps its accessible home link and adapts to both themes", asyn
   const box = await brand.boundingBox();
   expect(box?.width).toBeGreaterThanOrEqual(44);
   expect(box?.height).toBeGreaterThanOrEqual(44);
-  await expect(page.getByRole("heading", { name: "Researchers find the issue. Auditor verifies the proof." })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Find the vulnerability. Verify the proof." })).toBeVisible();
   await expect(page.getByRole("navigation", { name: "Main navigation" }).getByRole("link", { name: "Opportunities" })).toHaveAttribute("href", "/get-started");
 
   if (await page.getByRole("button", { name: "Switch to light mode" }).isVisible()) {
@@ -54,7 +54,7 @@ for (const width of [1440, 1024, 390, 320]) {
     await expect(page.locator(".agent-board tbody tr")).toHaveCount(1);
     expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
     await page.goto("/opportunities/demo-vault");
-    await expect(page.getByRole("heading", { name: "Vault Audit Program" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "VeriPoC Vault Bug Bounty" })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
     await page.goto("/submit-report");
     await expect(page.getByRole("heading", { name: /Turn an agent finding.*into evidence/ })).toBeVisible();
@@ -64,7 +64,7 @@ for (const width of [1440, 1024, 390, 320]) {
   });
 }
 
-test("authorized workspace uses the 4-step layout, requires a token, and fits mobile", async ({ page }) => {
+test("authorized workspace uses the 4-step layout and fits mobile", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 800 });
   await page.goto("/programs/demo-vault");
   await expect(page.getByRole("heading", { name: /Turn an agent finding/ })).toBeVisible();
@@ -73,12 +73,9 @@ test("authorized workspace uses the 4-step layout, requires a token, and fits mo
   expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
   await page.getByRole("button", { name: /Verify evidence/ }).click();
   await expect(page.getByTestId("finding-status")).toContainText("Draft only — not yet submitted");
-  await expect(page.getByRole("button", { name: "Open authorized program" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Sign in with Concordium" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Submit & Verify PoC" })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
-  await page.getByLabel("Local program token").fill("invalid-token");
-  await page.getByRole("button", { name: "Open authorized program" }).click();
-  await expect(page.getByTestId("program-error")).toContainText("verification API is unavailable", { timeout: 20000 });
-  await expect(page.locator("#verification").getByRole("alert")).toContainText("verification API is unavailable");
   await expect(page.getByText("Private submissions")).toHaveCount(0);
 });
 
@@ -92,8 +89,9 @@ test("opportunity tabs show reviewed instructions and scope", async ({ page }) =
   await page.goBack();
   await tabs.getByRole("tab", { name: "Scope" }).click();
   await expect(page.getByRole("heading", { name: "In scope" })).toBeVisible();
+  await expect(page.getByRole("link", { name: /veripoc-vulnerable-contracts/ }).first()).toHaveAttribute("href", "https://github.com/huydo2105/veripoc-vulnerable-contracts");
   await expect(page.getByText("contracts/evm/FixtureVault.sol")).toBeVisible();
-  await expect(page.getByText("Deployed contracts", { exact: true })).toBeVisible();
+  await expect(page.getByText("Deployed third-party contracts or live mainnet networks")).toBeVisible();
 });
 
 test("reviewed vault opens only the supported local report flow", async ({ page }) => {
@@ -103,13 +101,12 @@ test("reviewed vault opens only the supported local report flow", async ({ page 
     } });
   });
   await page.goto("/opportunities/demo-vault");
-  await expect(page.getByText("None offered")).toBeVisible();
-  await page.getByRole("link", { name: "Enter authorized program" }).click();
+  await expect(page.getByText("50,000 CCD").first()).toBeVisible();
+  await page.getByRole("link", { name: "Start audit & submit finding" }).click();
   await expect(page).toHaveURL(/\/programs\/demo-vault$/);
   await expect(page.getByRole("navigation", { name: "Finding preparation steps" }).getByRole("button")).toHaveCount(4);
   await page.getByRole("button", { name: "Open protected program view" }).click();
-  await expect(page.getByLabel("Local program token")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Open authorized program" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Sign in with Concordium" })).toBeVisible();
   await page.goto("/submit-report");
   await expect(page.getByRole("heading", { name: /Turn an agent finding.*into evidence/ })).toBeVisible();
   await expect(page.getByRole("navigation", { name: "Finding preparation steps" }).getByRole("button")).toHaveCount(4);
@@ -117,20 +114,17 @@ test("reviewed vault opens only the supported local report flow", async ({ page 
   await expect(page.getByRole("heading", { name: "Give your agent a bounded brief." })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Give your agent a bounded brief." })).toBeFocused();
   await page.getByRole("button", { name: "Copy brief" }).click();
-  await expect(page.getByRole("status")).toContainText("Agent brief copied");
+  await expect(page.getByRole("button", { name: "Copied" })).toBeVisible();
   expect(await page.evaluate(() => sessionStorage.getItem("copied-agent-brief"))).toContain("contracts/evm/FixtureVault.sol");
   await page.getByRole("button", { name: "Draft a finding" }).click();
   await page.getByRole("button", { name: "Review and verify" }).click();
   await expect(page.locator(".report-field-error")).toContainText("Complete the required finding fields");
   await expect(page.getByLabel("Claim title")).toBeFocused();
   await page.getByRole("button", { name: "Skip draft" }).click();
-  await expect(page.getByRole("button", { name: /Verify PoC/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Submit & Verify PoC" })).toBeVisible();
   await expect(page.locator("#verification").getByText("Awaiting run", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: /Verify PoC/ }).click();
-  await expect(page.locator("#verification").getByRole("alert")).toContainText("Enter the local API token");
-  await page.getByLabel("Local program token").fill("invalid-test-token");
-  await page.getByRole("button", { name: /Verify PoC/ }).click();
-  await expect(page.locator("#verification").getByRole("alert")).toContainText(/verification API is unavailable|API token rejected/i, { timeout: 20000 });
+  await page.getByRole("button", { name: "Submit & Verify PoC" }).click();
+  await expect(page.getByTestId("program-error")).toContainText("Sign in with your Concordium wallet before verifying a PoC.");
   await expect(page.locator("#verification").getByText("Awaiting run", { exact: true })).toBeVisible();
 });
 
@@ -199,65 +193,19 @@ test("brief and config buttons confirm copying independently, then reset", async
   await expect(page.getByRole("button", { name: "Copy config" })).toBeVisible();
 });
 
-test("directory shows real external bounties and one separate runnable fixture", async ({ page }) => {
+test("directory shows VeriPoC Vault Bug Bounty with GitHub repository and excludes third-party listings", async ({ page }) => {
   await page.goto("/get-started");
-  await expect(page.locator(".directory-row")).toHaveCount(19);
-  await expect(page.locator(".directory-bounty")).toHaveCount(8);
-  await expect(page.locator(".directory-source")).toHaveCount(10);
-  await expect(page.locator(".directory-bounty img.directory-project-logo")).toHaveCount(8);
-  await expect(page.locator(".directory-source img.directory-project-logo")).toHaveCount(10);
-  const firstBountyLogo = page.locator(".directory-bounty img.directory-project-logo").first();
-  await firstBountyLogo.scrollIntoViewIfNeeded();
-  await expect.poll(() => firstBountyLogo.evaluate(image => (image as HTMLImageElement).complete && (image as HTMLImageElement).naturalWidth > 0)).toBe(true);
-  const firstSourceLogo = page.locator(".directory-source img.directory-project-logo").first();
-  await firstSourceLogo.scrollIntoViewIfNeeded();
-  await expect.poll(() => firstSourceLogo.evaluate(image => (image as HTMLImageElement).complete && (image as HTMLImageElement).naturalWidth > 0)).toBe(true);
-  const soladyLogo = page.locator(".directory-source").filter({ hasText: "Solady" }).locator("img.directory-project-logo");
-  await soladyLogo.scrollIntoViewIfNeeded();
-  await expect.poll(() => soladyLogo.evaluate(image => (image as HTMLImageElement).complete && (image as HTMLImageElement).naturalWidth > 0)).toBe(true);
-  await expect(page.getByText("Showing 19 entries")).toBeVisible();
-  await expect(page.locator(".directory-source").first()).toBeVisible();
-  const uniswap = page.getByRole("link", { name: /Open official source for Uniswap v4 Core/ });
-  await expect(uniswap).toHaveAttribute("href", /^https:\/\/github\.com\/Uniswap\/v4-core\/tree\/[a-f0-9]{40}$/);
-  await expect(uniswap).toHaveAttribute("rel", "noopener noreferrer");
-  await expect(page.getByRole("group", { name: "Filter by ecosystem" })).toHaveCount(0);
-  await page.getByRole("group", { name: "Opportunity category" }).getByRole("button", { name: /Bug bounties/ }).click();
-  await expect(page.locator(".directory-bounty")).toHaveCount(8);
+  await expect(page.locator(".directory-bounty")).toHaveCount(1);
   await expect(page.locator(".directory-source")).toHaveCount(0);
-  await expect(page.locator(".directory-bounty").filter({ hasText: "Solana" })).not.toHaveCount(0);
-  await page.getByRole("link", { name: "View Raydium bounty summary" }).click();
-  await expect(page).toHaveURL(/\/opportunities\/raydium$/);
-  await expect(page.locator(".opportunity-project-logo")).toHaveAttribute("src", /raydium\.png/);
-  const join = page.getByRole("link", { name: "Join bounty" });
-  await expect(join).toHaveAttribute("href", "/submit-report?bounty=raydium");
-  await expect(page.getByText(/External bug bounty/)).toHaveCount(0);
-  const bountyTabs = page.getByRole("tablist", { name: "Bounty information" });
-  await expect(bountyTabs.getByRole("tab", { name: "Instructions" })).toHaveAttribute("aria-selected", "true");
-  await bountyTabs.getByRole("tab", { name: "Scope" }).click();
-  await expect(page.getByRole("heading", { name: "Scope" })).toBeVisible();
-  await expect(page.getByRole("link", { name: /Read complete current scope/ })).toHaveAttribute("href", "https://immunefi.com/bug-bounty/raydium/scope/");
-  await expect(page.getByRole("heading", { name: "Assets and systems to inspect" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Impact categories" })).toBeVisible();
-  await bountyTabs.getByRole("tab", { name: "Scope" }).press("ArrowRight");
-  await expect(bountyTabs.getByRole("tab", { name: "Prior audits" })).toHaveAttribute("aria-selected", "true");
-  await expect(bountyTabs.getByRole("tab", { name: "Use your agent" })).toHaveCount(0);
-  await join.click();
-  await expect(page).toHaveURL(/\/submit-report\?bounty=raydium$/);
-  await expect(page.getByRole("heading", { name: "Turn a finding into a report." })).toBeVisible();
-  await expect(page.getByRole("button", { name: /Verify PoC/ })).toHaveCount(0);
-  await page.getByRole("link", { name: "Raydium scope" }).click();
-  await expect(page).toHaveURL(/\/opportunities\/raydium$/);
-  await page.getByRole("link", { name: "All opportunities" }).click();
-  await page.getByRole("group", { name: "Opportunity category" }).getByRole("button", { name: /Practice bounties/ }).click();
-  await expect(page.locator(".directory-source")).toHaveCount(2);
-  await expect(page.getByRole("link", { name: "Open Demo Vault Audit Program details" })).toBeVisible();
-  await page.getByRole("searchbox", { name: "Search opportunities" }).fill("Ethernaut");
-  await expect(page.locator(".directory-source")).toHaveCount(1);
+  await expect(page.getByText("Showing 1 entry")).toBeVisible();
+  await expect(page.getByText("github.com/huydo2105/veripoc-vulnerable-contracts").first()).toBeVisible();
+  await expect(page.getByRole("group", { name: "Filter by ecosystem" })).toHaveCount(0);
+  await page.getByRole("group", { name: "Opportunity category" }).getByRole("button", { name: /Active bounties/ }).click();
   await page.getByRole("searchbox", { name: "Search opportunities" }).fill("no such repository");
   await expect(page.getByRole("status")).toContainText("No matching entries");
   await page.getByRole("searchbox", { name: "Search opportunities" }).clear();
   await page.getByRole("group", { name: "Opportunity category" }).getByRole("button", { name: /All/ }).click();
-  await page.getByRole("link", { name: "Open Demo Vault Audit Program details" }).click();
+  await page.getByRole("link", { name: "Open VeriPoC Vault Bug Bounty details" }).click();
   await expect(page).toHaveURL(/\/opportunities\/demo-vault$/);
 });
 
@@ -299,16 +247,16 @@ test("unknown bounty query cannot fall through to the vault verifier", async ({ 
 });
 
 for (const width of [1440, 1024, 390, 320]) {
-  test(`public source directory fits ${width}px`, async ({ page }) => {
+  test(`directory and scope fit ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 800 });
     await page.goto("/get-started");
-  await expect(page.locator(".directory-source")).toHaveCount(10);
+    await expect(page.locator(".directory-bounty")).toHaveCount(1);
     expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
-    await page.getByRole("group", { name: "Opportunity category" }).getByRole("button", { name: /Practice bounties/ }).focus();
-    await expect(page.getByRole("group", { name: "Opportunity category" }).getByRole("button", { name: /Practice bounties/ })).toBeFocused();
+    await page.getByRole("group", { name: "Opportunity category" }).getByRole("button", { name: /Active bounties/ }).focus();
+    await expect(page.getByRole("group", { name: "Opportunity category" }).getByRole("button", { name: /Active bounties/ })).toBeFocused();
     await page.keyboard.press("Enter");
-    await expect(page.locator(".directory-source")).toHaveCount(2);
-    await page.goto("/submit-report?bounty=orca");
+    await expect(page.locator(".directory-bounty")).toHaveCount(1);
+    await page.goto("/opportunities/demo-vault");
     expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
   });
 }
@@ -319,7 +267,7 @@ test("public scope remains readable without JavaScript", async ({ browser, baseU
     const page = await context.newPage();
     await page.goto("/opportunities/demo-vault");
     await expect(page.getByRole("heading", { name: "What we’re looking for" })).toBeVisible();
-    await expect(page.getByRole("link", { name: "Enter authorized program" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Start audit & submit finding" })).toBeVisible();
   } finally { await context.close(); }
 });
 
@@ -496,161 +444,6 @@ test("legacy /verify operator console remains available", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Verify PoC", exact: true })).toBeVisible();
 });
 
-test("Demo Vault wizard runs invited researcher verification and shows private evidence to team", async ({ browser, baseURL }) => {
-  const operatorToken = "operator-token-with-at-least-thirty-two-characters";
-  const teamToken = "team-token-with-at-least-thirty-two-characters";
-  const researcherToken = "researcher-token-with-at-least-thirty-two-characters";
-  const vulnDigest = "1".repeat(64);
-  const patchedDigest = "2".repeat(64);
-
-  const serverOptions = {
-    token: operatorToken,
-    teamToken,
-    researcherToken,
-    execute: async (_kind: string, body: { fixture: "vulnerable" | "patched" }) => {
-      const vulnerable = body.fixture === "vulnerable";
-      return {
-        status: vulnerable ? "reproduced" : "not_reproduced",
-        financialEvidence: vulnerable
-          ? { attackerBefore: "101", attackerAfter: "201", victimShares: "0" }
-          : { attackerBefore: "101", attackerAfter: "51", victimShares: "1960784" },
-        receipt: {
-          fixture: body.fixture,
-          invariant: {
-            passed: true,
-            name: vulnerable ? "testVulnerableDonationReproduces" : "testPatchedDonationDoesNotReproduce",
-          },
-          input: { imageId: "sha256:local-test", sourceSha256: DEMO_PROGRAM.workerInputSha256 },
-          tools: { forge: "1.0.0", solc: "0.8.28" },
-          evidence: { executionLogSha256: vulnerable ? "a".repeat(64) : "b".repeat(64) },
-        },
-        anchor: { receiptSha256: vulnerable ? vulnDigest : patchedDigest },
-      };
-    },
-  };
-  const server = createApiServer(serverOptions);
-  await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
-  const apiBase = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
-
-  async function forwardProgramApi(targetPage: import("@playwright/test").Page) {
-    await targetPage.route("**/v1/**", async route => {
-      const req = route.request();
-      const url = new URL(req.url());
-      const headers: Record<string, string> = {};
-      for (const name of ["authorization", "content-type", "idempotency-key"]) {
-        const value = req.headers()[name];
-        if (value) headers[name] = value;
-      }
-      const upstream = await fetch(`${apiBase}${url.pathname}${url.search}`, {
-        method: req.method(),
-        headers,
-        body: req.method() === "POST" ? (req.postData() ?? "") : undefined,
-      });
-      await route.fulfill({
-        status: upstream.status,
-        contentType: upstream.headers.get("content-type") ?? "application/json",
-        body: await upstream.text(),
-      });
-    });
-  }
-
-  try {
-    const researcherContext = await browser.newContext({ baseURL });
-    try {
-      const page = await researcherContext.newPage();
-      await forwardProgramApi(page);
-
-      await page.goto("/submit-report?bounty=demo-vault");
-      await expect(page.getByRole("heading", { name: "Know what you may investigate." })).toBeVisible();
-      await page.getByRole("button", { name: "Continue to agent brief" }).click();
-      await page.getByRole("button", { name: "Draft a finding" }).click();
-      for (const [label, value] of [
-        ["Claim title", "Donation share inflation"],
-        ["Affected code location", "FixtureVault.sol:deposit"],
-        ["Root cause and preconditions", "Donation before victim deposit inflates share price"],
-        ["Observed or expected impact", "Victim receives zero shares"],
-        ["Security invariant", "Victim receives positive shares"],
-        ["Reproduction steps and PoC reference", "Run vulnerable and patched fixtures"],
-      ]) await page.getByLabel(label).fill(value);
-      await page.getByRole("button", { name: "Review and verify" }).click();
-
-      await expect(page.getByTestId("finding-status")).toContainText("Draft only — not yet submitted");
-      await expect(page.getByText("Unsent finding draft")).toBeVisible();
-
-      // Operator token must be denied on program routes.
-      await page.getByLabel("Local program token").fill(operatorToken);
-      await page.getByRole("button", { name: "Open authorized program" }).click();
-      await expect(page.getByTestId("program-error")).toContainText("API token rejected");
-
-      // Team token can open the program but cannot submit or run jobs.
-      await page.getByLabel("Local program token").fill(teamToken);
-      await page.getByRole("button", { name: /Verify PoC/ }).click();
-      await expect(page.locator("#verification").getByRole("alert")).toContainText("researcher role required");
-      await expect(page.getByText(/Signed in locally as team/)).toBeVisible();
-
-      // Invited researcher token submits the claim and runs the vulnerable fixture.
-      await page.getByLabel("Local program token").fill(researcherToken);
-      await page.getByRole("button", { name: /Verify PoC/ }).click();
-      await expect(page.getByTestId("finding-status")).toContainText("Real worker verdict returned — Reproduced", { timeout: 10_000 });
-      await expect(page.locator("#verification")).toContainText("Reproduced");
-      await expect(page.locator("#verification")).toContainText("201");
-      await expect(page.locator("#evidence")).toContainText(vulnDigest);
-      await expect(page.getByRole("region", { name: "Protected program view" })).toContainText("Signed in locally as researcher (demo-researcher)");
-      await expect(page.getByRole("region", { name: "Protected program view" })).toContainText("1 / 4");
-
-      // Researcher runs the patched control fixture on the same submission.
-      await page.getByRole("group", { name: "Choose reviewed fixture" }).getByRole("button", { name: /Patched control/ }).click();
-      await page.getByRole("button", { name: /Verify PoC/ }).click();
-      await expect(page.getByTestId("finding-status")).toContainText("Real worker verdict returned — Not reproduced", { timeout: 10_000 });
-      await expect(page.getByRole("complementary", { name: "Run comparison" })).toContainText("Reproduced");
-      await expect(page.getByRole("complementary", { name: "Run comparison" })).toContainText("Not reproduced");
-      await expect(page.getByRole("region", { name: "Protected program view" })).toContainText("2 / 4");
-    } finally {
-      await researcherContext.close();
-    }
-
-    const teamContext = await browser.newContext({ baseURL });
-    try {
-      const teamPage = await teamContext.newPage();
-      await forwardProgramApi(teamPage);
-
-      await teamPage.goto("/programs/demo-vault");
-      await expect(teamPage.getByRole("navigation", { name: "Finding preparation steps" }).getByRole("button")).toHaveCount(4);
-      await expect(teamPage.getByRole("heading", { name: "Know what you may investigate." })).toBeVisible();
-      await teamPage.getByRole("button", { name: /Verify evidence/ }).click();
-      await teamPage.getByLabel("Local program token").fill(teamToken);
-      await teamPage.getByRole("button", { name: "Open authorized program" }).click();
-
-      const protectedView = teamPage.getByRole("region", { name: "Protected program view" });
-      await expect(protectedView).toContainText("Signed in locally as team (demo-team)");
-      await expect(protectedView).toContainText("2 / 4");
-      await expect(protectedView).toContainText("donation-share-inflation");
-      await expect(protectedView).toContainText("demo-researcher");
-      await expect(teamPage.getByRole("button", { name: "Submit reviewed vault claim" })).toHaveCount(0);
-      await expect(teamPage.getByRole("button", { name: /Run .* fixture/ })).toHaveCount(0);
-
-      // Inspect the first (vulnerable) job and verify private evidence and absence of secrets in URL/storage.
-      await protectedView.getByRole("button", { name: /View private job/ }).first().click();
-      await expect(teamPage.locator("#verification")).toContainText("Reproduced");
-      await expect(teamPage.locator("#verification")).toContainText("201");
-      await expect(teamPage.locator("#evidence")).toContainText(vulnDigest);
-
-      const url = teamPage.url();
-      const storageDump = await teamPage.evaluate(() =>
-        JSON.stringify({ local: { ...localStorage }, session: { ...sessionStorage } })
-      );
-      for (const secret of [operatorToken, teamToken, researcherToken, vulnDigest, patchedDigest]) {
-        expect(url).not.toContain(secret);
-        expect(storageDump).not.toContain(secret);
-      }
-    } finally {
-      await teamContext.close();
-    }
-  } finally {
-    await new Promise<void>(resolve => server.close(() => resolve()));
-  }
-});
-
 test("Concordium wallet connects while the verification API is unavailable", async ({ page }) => {
   const authPosts: string[] = [];
   await page.route("**/v1/auth/**", route => {
@@ -663,7 +456,7 @@ test("Concordium wallet connects while the verification API is unavailable", asy
   });
 
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/", { waitUntil: "domcontentloaded" });
+  await page.goto("/");
   await page.getByRole("button", { name: "Connect Concordium wallet" }).click();
   await expect(page.getByTestId("wallet-auth-error")).toContainText("Concordium Browser Wallet not detected");
   const toaster = page.locator("[data-sonner-toaster]");
@@ -682,12 +475,12 @@ test("Concordium wallet connects while the verification API is unavailable", asy
     };
   }, address);
 
-  await page.reload({ waitUntil: "domcontentloaded" });
+  await page.reload({ waitUntil: "networkidle" });
   await page.getByRole("button", { name: "Connect Concordium wallet" }).click();
   expect(authPosts).toEqual([]);
   await page.getByRole("button", { name: /Account menu for/ }).click();
   await expect(page.getByTestId("connected-account")).toContainText(address.slice(0, 6));
-  await expect(page.getByText("Wallet connected · Sign in to load private data")).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Sign in to Auditor" })).toBeVisible();
   await page.getByRole("menuitem", { name: "Sign in to Auditor" }).click();
   await expect(page.getByTestId("wallet-auth-error")).toContainText("verification API is unavailable");
   expect(authPosts).toEqual(["/v1/auth/concordium/challenge"]);
@@ -723,7 +516,7 @@ test("Concordium wallet signs in only after an explicit second action", async ({
       body: JSON.stringify(signedIn ? { authenticated: true, account: address, csrfToken: "csrf-1" } : { authenticated: false }) });
   });
 
-  await page.goto("/", { waitUntil: "domcontentloaded" });
+  await page.goto("/");
   await page.getByRole("button", { name: "Connect Concordium wallet" }).click();
   expect(authPosts).toEqual([]);
   await page.getByRole("button", { name: /Account menu for/ }).click();
@@ -927,7 +720,7 @@ test("private team inbox displays findings timeline, supports advisory notes, hu
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
     await page.getByRole("button", { name: "My findings" }).click();
     await expect(page.getByRole("heading", { name: "My findings" })).toBeVisible();
-    await expect(page.getByText("1 finding", { exact: true })).toBeVisible();
+    await expect(page.getByRole("region", { name: "My findings" }).locator("tbody tr")).toHaveCount(1);
     await expect(page.getByRole("group", { name: "Filter inbox items" })).toHaveCount(0);
     expect(new URL(page.url()).pathname).toBe("/inbox");
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);

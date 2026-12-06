@@ -265,3 +265,29 @@ test("AI setup generation needs no wallet but enforces origin, field, input, and
   } });
   assert.equal(generated.value, "Check pinned source.");
 });
+
+test("seedPublicBounties exposes two public GitHub CCD Testnet bounties without altering default tests", async () => {
+  const srv = createApiServer({
+    token,
+    seedPublicBounties: true,
+    lookupAccountInfo: async () => null,
+  });
+  await new Promise(resolve => srv.listen(0, "127.0.0.1", resolve));
+  const base = `http://127.0.0.1:${srv.address().port}`;
+  try {
+    const res = await fetch(`${base}/v1/programs/public`);
+    assert.equal(res.status, 200);
+    const body = await res.json();
+    const ids = body.programs.map(item => item.id);
+    assert.ok(ids.includes("11111111-402c-4ccd-8001-000000000001"));
+    assert.ok(ids.includes("22222222-402c-4ccd-8002-000000000002"));
+    for (const item of body.programs) {
+      assert.equal(item.rewardCurrency, "CCD");
+      assert.equal(item.sourceUrl, "https://github.com/huydo2105/veripoc-vulnerable-contracts");
+      assert.equal(item.visibility, "public");
+      assert.equal(item.status, "active");
+    }
+  } finally {
+    await new Promise(resolve => srv.close(resolve));
+  }
+});

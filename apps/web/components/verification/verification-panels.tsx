@@ -10,10 +10,10 @@ import { FIXTURES, VERDICTS, apiError, financialEvidence, receiptDigest, stageSt
 export const fixtures: Fixture[] = ["vulnerable", "patched"];
 
 const stages = [
-  ["Input validation", "API accepts only reviewed fixture references"],
-  ["Isolated Foundry execution", "Trusted oracle in a network-disabled worker"],
-  ["Invariant checking", "Verdict derives from the trusted test result"],
-  ["Evidence generation", "Private receipt and local public digest"],
+  ["Input validation", "API validates scoped submission and target revision"],
+  ["Isolated Foundry execution", "PoC runs in a network-disabled Foundry container"],
+  ["Invariant checking", "Verdict derives directly from Foundry assertion results"],
+  ["Evidence generation", "Deterministic SHA-256 verification receipt"],
 ] as const;
 
 const stageLabel = {
@@ -134,12 +134,12 @@ export function LiveVerificationSection({
         <p className="mono-data mt-1 text-sm font-semibold">{current?.id ?? "No job submitted"}</p>
         <p className="mt-3 text-sm text-muted">
           {!current
-            ? "Choose a reviewed fixture and press Verify PoC."
+            ? "Press Submit & Verify PoC to run isolated Foundry verification."
             : current.state === "finished"
-              ? `Foundry run finished for ${FIXTURES[current.fixture].name}. Inspect the returned verdict and evidence.`
+              ? "Foundry verification finished. Inspect the returned verdict and evidence."
               : current.state === "queued"
-                ? "The API accepted the fixture; execution is waiting in the queue."
-                : "The trusted Foundry oracle is running. Evidence follows after completion."}
+                ? "The API queued the PoC verification job."
+                : "Foundry is executing the PoC in an isolated container."}
         </p>
         <ol className="mt-5 divide-y divide-line border-y border-line">
           {stages.map(([title, detail], index) => (
