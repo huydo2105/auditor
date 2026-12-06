@@ -462,13 +462,13 @@ test("researcher perspective: 3-tab Opportunities, Step 3 MCP autofill, and mini
 
     await rPage.goto("/get-started");
     const catButtons = rPage.getByRole("group", { name: "Opportunity category" }).getByRole("button");
-    await expect(catButtons).toHaveCount(3);
-    await rPage.getByRole("group", { name: "Opportunity category" }).getByRole("button", { name: /Practice bounties/ }).click();
-    await expect(rPage.getByRole("link", { name: "Open Demo Vault Audit Program details" })).toBeVisible();
+    await expect(catButtons).toHaveCount(2);
+    await rPage.getByRole("group", { name: "Opportunity category" }).getByRole("button", { name: /Active bounties/ }).click();
+    await expect(rPage.getByRole("link", { name: "Open VeriPoC Vault Bug Bounty details" })).toBeVisible();
     await rPage.screenshot({ path: testInfo.outputPath("05-opportunities-practice.png"), fullPage: true });
 
-    await rPage.getByRole("link", { name: "Open Demo Vault Audit Program details" }).click();
-    await rPage.getByRole("link", { name: "Enter authorized program" }).click();
+    await rPage.getByRole("link", { name: "Open VeriPoC Vault Bug Bounty details" }).click();
+    await rPage.getByRole("link", { name: "Start audit & submit finding" }).click();
     await rPage.getByRole("button", { name: /Verify evidence/ }).click();
     await rPage.getByRole("button", { name: "Sign in with Concordium" }).click();
     await expect(rPage.getByTestId("program-status").getByText(/Signed in via Concordium/)).toBeVisible();

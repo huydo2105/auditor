@@ -2,18 +2,17 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { ArrowRight, Shield } from "lucide-react";
+import { ArrowRight, ExternalLink, Shield } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { ensureWalletSession } from "@/lib/wallet-session";
 import { EvidencePanel } from "@/components/verification/evidence-panel";
 import {
-  FixtureSelectorSection,
   fixtures,
   LiveVerificationSection,
   requestVerificationApi,
-  RunComparisonAside,
 } from "@/components/verification/verification-panels";
+import vaultProgram from "@/public/data/vault-program.json";
 import type { Fixture, Job, JobState } from "@/lib/types";
 import { parseAcceptance, parseJob } from "@/state.mjs";
 
@@ -70,14 +69,13 @@ const PROGRAM_BASE = "/v1/programs/demo-vault";
 
 /** Embedded program-scoped Demo Vault console used inside Step 4 of the Demo Vault wizard. */
 export function ProgramConsole({ onSubmissionChange, onJobChange, draftReport }: ProgramConsoleProps) {
-  const [fixture, setFixture] = useState<Fixture>("vulnerable");
+  const fixture: Fixture = "vulnerable";
   const token = "";
   const [walletSession, setWalletSession] = useState<{ account: string; csrfToken: string } | null>(null);
   const [actor, setActor] = useState<Actor | null>(null);
   const [program, setProgram] = useState<Program | null>(null);
   const [submissions, setSubmissions] = useState<ProgramSubmission[]>([]);
   const [jobs, setJobs] = useState<Record<string, Job>>({});
-  const [lastByFixture, setLastByFixture] = useState<Partial<Record<Fixture, string>>>({});
   const [currentId, setCurrentId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
@@ -85,7 +83,6 @@ export function ProgramConsole({ onSubmissionChange, onJobChange, draftReport }:
   const [canRetryStatus, setCanRetryStatus] = useState(false);
   const [copyLabel, setCopyLabel] = useState("Copy private evidence JSON");
 
-  const tokenInput = useRef<HTMLInputElement>(null);
   const pendingSubmissionKey = useRef<string | null>(null);
   const pendingJobKeys = useRef<Partial<Record<Fixture, string>>>({});
   const timers = useRef<Set<number>>(new Set());
@@ -97,7 +94,6 @@ export function ProgramConsole({ onSubmissionChange, onJobChange, draftReport }:
 
   const recordJob = useCallback((job: Job, selectJob: boolean) => {
     setJobs(previous => ({ ...previous, [job.id]: job }));
-    setLastByFixture(previous => ({ ...previous, [job.fixture]: job.id }));
     if (selectJob) {
       currentIdRef.current = job.id;
       setCurrentId(job.id);
@@ -320,8 +316,7 @@ export function ProgramConsole({ onSubmissionChange, onJobChange, draftReport }:
     if (busy) return;
     const activeToken = token.trim();
     if (!activeToken && !walletSession) {
-      setMessage("Enter the local API token before verifying a PoC.");
-      tokenInput.current?.focus();
+      setMessage("Sign in with your Concordium wallet before verifying a PoC.");
       return;
     }
     setBusy(true);
@@ -386,14 +381,43 @@ export function ProgramConsole({ onSubmissionChange, onJobChange, draftReport }:
   }
 
   return (
-    <section className="embedded-console pb-16" aria-label="Authorized Demo Vault program verification">
-      <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_250px]">
-        <div className="min-w-0 space-y-12">
-          <FixtureSelectorSection
-            fixture={fixture}
-            onSelect={setFixture}
-            title="Select fixture & run verification"
-          >
+    <section className="embedded-console pb-16" aria-label="Bounty Foundry PoC verification">
+      <div className="min-w-0 space-y-12">
+        <section id="submission" aria-labelledby="submission-title">
+          <div className="mb-4">
+            <h2 id="submission-title" className="text-2xl font-semibold">Run Foundry verification</h2>
+          </div>
+          <Card className="p-5 md:p-7">
+            <p className="mb-5 text-sm leading-relaxed text-muted">
+              Execute your Solidity PoC inside the isolated Foundry sandbox against the pinned vault repository and generate a deterministic SHA-256 verification receipt.
+            </p>
+            <dl className="mb-5 grid gap-4 rounded-lg border border-line bg-page p-4 text-sm sm:grid-cols-2">
+              <div>
+                <dt className="text-muted">GitHub repository</dt>
+                <dd className="mt-1 break-all font-medium">
+                  <a
+                    href={vaultProgram.repositoryUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 text-forest underline underline-offset-4"
+                  >
+                    {vaultProgram.repositoryUrl} <ExternalLink size={13} aria-hidden="true" />
+                  </a>
+                </dd>
+              </div>
+              <div>
+                <dt className="text-muted">Target contract</dt>
+                <dd className="mono-data mt-1 font-medium">{vaultProgram.target}</dd>
+              </div>
+              <div>
+                <dt className="text-muted">Foundry PoC suite</dt>
+                <dd className="mono-data mt-1 font-medium">{vaultProgram.poc}</dd>
+              </div>
+              <div>
+                <dt className="text-muted">Sandbox environment</dt>
+                <dd className="mt-1 font-medium">{vaultProgram.environment}</dd>
+              </div>
+            </dl>
             <div className="space-y-4 border-t border-line pt-5">
               <div className="flex flex-wrap gap-3">
                 {!walletSession && !token.trim() && (
@@ -402,7 +426,7 @@ export function ProgramConsole({ onSubmissionChange, onJobChange, draftReport }:
                   </Button>
                 )}
                 <Button type="button" onClick={() => void submitAndVerify()} disabled={busy}>
-                  {busy ? "Submitting…" : "Submit & Verify PoC"}
+                  {busy ? "Running Foundry…" : "Submit & Verify PoC"}
                   <ArrowRight size={16} aria-hidden="true" />
                 </Button>
               </div>
@@ -417,119 +441,114 @@ export function ProgramConsole({ onSubmissionChange, onJobChange, draftReport }:
                 </div>
               )}
             </div>
-          </FixtureSelectorSection>
+          </Card>
+        </section>
 
-          {program && actor && (
-            <section aria-label="Protected program view">
-              <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-                <h2 className="text-xl font-semibold">Protected program view</h2>
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface px-3 py-1 text-xs font-semibold text-forest">
-                  <Shield size={14} aria-hidden="true" />
-                  Role: {actor.role} · {program.runsUsed} / {program.runLimit} runs
-                </span>
-              </div>
-              <Card className="p-5">
-                <p className="text-sm text-muted">
-                  Signed in locally as <strong>{actor.role}</strong> (<code>{actor.id}</code>).
-                </p>
-                <details className="mt-3 text-sm" open={actor.role === "team"}>
-                  <summary className="cursor-pointer font-medium text-forest">Program scope &amp; digest details</summary>
-                  <dl className="opportunity-scope mt-3 text-sm">
-                    <div><dt>Target</dt><dd>{program.target}</dd></div>
-                    <div><dt>Target SHA-256</dt><dd className="mono-data">{program.targetSha256}</dd></div>
-                    <div><dt>Trusted oracle</dt><dd>{program.oracle}</dd></div>
-                  </dl>
-                  <ul className="mt-3 list-disc pl-5 text-xs text-muted">
-                    {program.rules.map(rule => (
-                      <li key={rule}>{rule}</li>
-                    ))}
-                  </ul>
-                </details>
-                <div className="mt-4 border-t border-line pt-4">
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <h4 className="text-base font-semibold">Private submissions</h4>
-                    {actor.role === "researcher" && (
-                      <Button
-                        type="button"
-                        variant="outline"
-                        disabled={busy}
-                        onClick={() => void manualSubmitClaim()}
-                      >
-                        Submit reviewed vault claim
-                      </Button>
-                    )}
-                  </div>
-                  {submissions.length === 0 ? (
-                    <p className="mt-2 text-sm text-muted">No submissions yet.</p>
-                  ) : (
-                    <div className="mt-3 space-y-3">
-                      {submissions.map(item => (
-                        <article key={item.id} className="rounded-lg border border-line bg-page p-3">
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <h5 className="text-sm font-semibold">{item.report?.title ?? item.claim}</h5>
-                            <span className="mono-data text-xs text-muted">{item.claim} · {item.authorId}</span>
-                          </div>
-                          {actor.role === "researcher" && (
-                            <div className="mt-2 flex flex-wrap gap-2">
-                              {program.allowedFixtures.map(allowed => (
-                                <Button
-                                  key={allowed}
-                                  type="button"
-                                  variant="outline"
-                                  disabled={busy}
-                                  onClick={() => void manualRunFixture(item.id, allowed as Fixture)}
-                                >
-                                  Run {allowed} fixture
-                                </Button>
-                              ))}
-                            </div>
-                          )}
-                          {item.jobIds.length > 0 && (
-                            <ul className="mt-2 flex flex-wrap gap-3 border-t border-line pt-2">
-                              {item.jobIds.map(id => (
-                                <li key={id}>
-                                  <button
-                                    type="button"
-                                    className="focus-ring text-left text-xs font-medium text-forest underline underline-offset-4"
-                                    onClick={() => void inspect(id)}
-                                  >
-                                    View private job {id.slice(0, 8)}…
-                                  </button>
-                                </li>
-                              ))}
-                            </ul>
-                          )}
-                        </article>
-                      ))}
-                    </div>
+        {program && actor && (
+          <section aria-label="Bounty submissions and scope">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+              <h2 className="text-xl font-semibold">Submissions &amp; scope</h2>
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface px-3 py-1 text-xs font-semibold text-forest">
+                <Shield size={14} aria-hidden="true" />
+                Role: {actor.role} · {program.runsUsed} / {program.runLimit} runs
+              </span>
+            </div>
+            <Card className="p-5">
+              <p className="text-sm text-muted">
+                Signed in as <strong>{actor.role}</strong> (<code>{actor.id}</code>).
+              </p>
+              <details className="mt-3 text-sm" open={actor.role === "team"}>
+                <summary className="cursor-pointer font-medium text-forest">Program scope &amp; digest details</summary>
+                <dl className="opportunity-scope mt-3 text-sm">
+                  <div><dt>Target</dt><dd>{program.target}</dd></div>
+                  <div><dt>Target SHA-256</dt><dd className="mono-data">{program.targetSha256}</dd></div>
+                  <div><dt>Foundry test</dt><dd>{program.oracle}</dd></div>
+                </dl>
+                <ul className="mt-3 list-disc pl-5 text-xs text-muted">
+                  {program.rules.map(rule => (
+                    <li key={rule}>{rule}</li>
+                  ))}
+                </ul>
+              </details>
+              <div className="mt-4 border-t border-line pt-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <h4 className="text-base font-semibold">Submitted findings</h4>
+                  {actor.role === "researcher" && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={busy}
+                      onClick={() => void manualSubmitClaim()}
+                    >
+                      Submit finding claim
+                    </Button>
                   )}
                 </div>
-              </Card>
-            </section>
-          )}
+                {submissions.length === 0 ? (
+                  <p className="mt-2 text-sm text-muted">No submissions yet.</p>
+                ) : (
+                  <div className="mt-3 space-y-3">
+                    {submissions.map(item => (
+                      <article key={item.id} className="rounded-lg border border-line bg-page p-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <h5 className="text-sm font-semibold">{item.report?.title ?? item.claim}</h5>
+                          <span className="mono-data text-xs text-muted">{item.claim} · {item.authorId}</span>
+                        </div>
+                        {actor.role === "researcher" && (
+                          <div className="mt-2 flex flex-wrap gap-2">
+                            <Button
+                              type="button"
+                              variant="outline"
+                              disabled={busy}
+                              onClick={() => void manualRunFixture(item.id, "vulnerable")}
+                            >
+                              Run Foundry verification
+                            </Button>
+                          </div>
+                        )}
+                        {item.jobIds.length > 0 && (
+                          <ul className="mt-2 flex flex-wrap gap-3 border-t border-line pt-2">
+                            {item.jobIds.map(id => (
+                              <li key={id}>
+                                <button
+                                  type="button"
+                                  className="focus-ring text-left text-xs font-medium text-forest underline underline-offset-4"
+                                  onClick={() => void inspect(id)}
+                                >
+                                  View verification run {id.slice(0, 8)}…
+                                </button>
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                      </article>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </Card>
+          </section>
+        )}
 
-          <LiveVerificationSection
-            current={current}
-            message={message}
-            canRetryStatus={canRetryStatus}
-            onRetry={() => {
-              if (!current) return;
-              setMessage("");
-              void poll(current.id, current.fixture, token.trim());
-            }}
-          />
+        <LiveVerificationSection
+          current={current}
+          message={message}
+          canRetryStatus={canRetryStatus}
+          onRetry={() => {
+            if (!current) return;
+            setMessage("");
+            void poll(current.id, current.fixture, token.trim());
+          }}
+        />
 
-          <EvidencePanel job={current} fixture={currentFixture} copied={copyLabel} onCopy={() => void copyEvidence()} />
-          {current?.state === "finished" && (
-            <div className="flex justify-end">
-              <Link href="/inbox" className="site-action site-action-dark focus-ring">
-                Review in Inbox &amp; Settle via x402 <ArrowRight size={16} aria-hidden="true" />
-              </Link>
-            </div>
-          )}
-        </div>
-
-        <RunComparisonAside jobs={jobs} lastByFixture={lastByFixture} />
+        <EvidencePanel job={current} fixture={currentFixture} copied={copyLabel} onCopy={() => void copyEvidence()} />
+        {current?.state === "finished" && (
+          <div className="flex justify-end">
+            <Link href="/inbox" className="site-action site-action-dark focus-ring">
+              Review in Inbox &amp; Settle via x402 <ArrowRight size={16} aria-hidden="true" />
+            </Link>
+          </div>
+        )}
       </div>
     </section>
   );

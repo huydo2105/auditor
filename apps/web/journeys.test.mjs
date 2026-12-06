@@ -22,19 +22,15 @@ test("homepage shows the workflow and dedicated leaderboard remains illustrative
   assert.doesNotMatch(home, /Choose your path|Two perspectives|Explore workflow|scanner dashboard|scan contract|type="file"/i);
 });
 
-test("opportunities distinguish public source references from the runnable vault", () => {
+test("opportunities show VeriPoC bounty with GitHub repository and exclude third-party bounties", () => {
   assert.match(read("./app/get-started/page.tsx"), /OpportunityList/);
   assert.match(read("./app/opportunities/demo-vault/page.tsx"), /<RoleJourney \/>/);
   const list = read("./components/opportunities/opportunity-list.tsx");
   assert.match(list, /href="\/opportunities\/demo-vault"/);
-  assert.match(list, /Runnable fixture/);
-  assert.match(list, /Read-only reference/);
-  assert.match(list, /Practice bounties/);
-  assert.match(list, /noopener noreferrer/);
-  assert.doesNotMatch(list, /Lending market review|AMM pool review|Preview · unavailable/);
-  assert.match(list, /Practice lab/);
-  assert.match(list, /Bug bounties/);
-  assert.doesNotMatch(list, /Filter by ecosystem/);
+  assert.match(list, /github\.com\/huydo2105\/veripoc-vulnerable-contracts/);
+  assert.match(list, /Foundry verified/);
+  assert.match(list, /Active bounties/);
+  assert.doesNotMatch(list, /bug-bounties\.json|public-sources\.json|Filter by ecosystem/);
   assert.match(list, /directory-promo/);
   assert.doesNotMatch(list, /href="\/verify"|type="file"/);
 });
@@ -53,28 +49,30 @@ test("interactive source and displayed figures are limited to the local demo", (
   assert.doesNotMatch(metrics, /Researchers registered|Total paid out|Customers/);
 });
 
-test("vault detail links to the protected program while preserving the fixed verifier", () => {
+test("vault detail links to the protected program while preserving Foundry verification", () => {
   assert.match(read("./app/opportunities/demo-vault/page.tsx"), /<RoleJourney \/>/);
   const journey = read("./components/journeys/role-journey.tsx");
   assert.match(journey, /role="tablist"/);
   assert.match(journey, /href="\/programs\/demo-vault"/);
   assert.match(read("./app/programs/demo-vault/page.tsx"), /<ProgramWorkspace \/>/);
   assert.match(read("./components/programs/program-workspace.tsx"), /<ReportWizard unlockAllSteps \/>/);
-  assert.match(journey, /Runnable fixture/);
+  assert.match(journey, /Active bounty/);
+  assert.match(journey, /repositoryUrl/);
   assert.match(read("./app/submit-report/page.tsx"), /<ReportWizard \/>/);
   const wizard = read("./components/journeys/report-wizard.tsx");
   assert.match(wizard, /<ProgramConsole/);
   assert.match(wizard, /Draft only — not yet submitted/);
-  assert.match(wizard, /Claim submitted — awaiting worker verdict/);
-  assert.match(wizard, /Real worker verdict returned/);
+  assert.match(wizard, /Claim submitted — awaiting Foundry verdict/);
+  assert.match(wizard, /Foundry verification complete —/);
   const consoleSource = read("./components/programs/program-console.tsx");
   assert.match(consoleSource, /\/v1\/programs\/demo-vault/);
+  assert.doesNotMatch(consoleSource, /FixtureSelectorSection|RunComparisonAside/);
   assert.doesNotMatch(consoleSource + wizard, /localStorage|sessionStorage/);
   assert.match(read("./app/how-it-works/page.tsx"), /researcher-owned|your own AI agent/);
   const program = JSON.parse(read("./public/data/vault-program.json"));
-  assert.equal(program.reward, "None offered");
-  assert.equal(program.status, "local_fixture_only");
-  assert.ok(program.outOfScope.includes("Arbitrary contract or PoC uploads"));
+  assert.equal(program.reward, "50,000 CCD");
+  assert.equal(program.status, "active");
+  assert.equal(program.repositoryUrl, "https://github.com/huydo2105/veripoc-vulnerable-contracts");
   assert.match(read("./app/verify/page.tsx"), /<VerificationConsole/);
   const footer = read("./components/layout/site-footer.tsx");
   assert.doesNotMatch(footer, /\/teams\/start|\/researchers\/start|\/verify/);
