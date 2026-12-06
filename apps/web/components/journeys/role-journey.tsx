@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, ArrowRight, Banknote, CheckCircle2, ExternalLink, Globe, Link2 } from "lucide-react";
+import { ArrowLeft, ArrowRight, BadgeCheck, Banknote, ExternalLink, Globe, Link2, ShieldCheck } from "lucide-react";
+import { BrandMark } from "@/components/brand/brand-mark";
 import program from "@/public/data/vault-program.json";
 
 /** Inline GitHub octocat mark (lucide-react omits brand icons). */
@@ -23,13 +24,14 @@ export function RoleJourney() {
       </Link>
       <header className="opportunity-detail-header">
         <div className="opportunity-identity">
-          <span className="opportunity-identity-mark" aria-hidden="true">V</span>
+          <span className="opportunity-identity-mark" aria-hidden="true"><BrandMark size={36} /></span>
           <div>
             <h1>{program.title}</h1>
             <div className="opportunity-tags">
-              <span><CheckCircle2 size={14} aria-hidden="true" /> Active bounty</span>
-              <span>ERC-4626</span>
-              <span>{program.reward}</span>
+              <span className="tag-handle"><BadgeCheck size={14} aria-hidden="true" /> @auditor</span>
+              <span className="tag-live"><i className="live-dot" aria-hidden="true" /> Live</span>
+              <span className="tag-triaged"><ShieldCheck size={14} aria-hidden="true" /> Auditor-Triaged</span>
+              <span className="tag-public"><Globe size={14} aria-hidden="true" /> Public</span>
             </div>
           </div>
         </div>

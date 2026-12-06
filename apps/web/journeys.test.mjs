@@ -26,11 +26,11 @@ test("opportunities show Auditor bounty with GitHub repository and exclude third
   assert.match(read("./app/get-started/page.tsx"), /OpportunityList/);
   assert.match(read("./app/opportunities/demo-vault/page.tsx"), /<RoleJourney \/>/);
   const list = read("./components/opportunities/opportunity-list.tsx");
-  assert.match(list, /href="\/opportunities\/demo-vault"/);
+  assert.match(list, /\/opportunities\/demo-vault/);
   assert.match(list, /github\.com\/huydo2105\/veripoc-vulnerable-contracts/);
-  assert.match(list, /Foundry verified/);
+  assert.match(list, /Auditor-Triaged/);
   assert.match(list, /Active bounties/);
-  assert.doesNotMatch(list, /bug-bounties\.json|public-sources\.json|Filter by ecosystem/);
+  assert.doesNotMatch(list, /bug-bounties\.json|public-sources\.json|Filter by ecosystem|11111111-1111-4111-8111-111111111111"\s+class/);
   assert.match(list, /directory-promo/);
   assert.doesNotMatch(list, /href="\/verify"|type="file"/);
 });
@@ -56,7 +56,7 @@ test("vault detail links to the protected program while preserving Foundry verif
   assert.match(journey, /href="\/programs\/demo-vault"/);
   assert.match(read("./app/programs/demo-vault/page.tsx"), /<ProgramWorkspace \/>/);
   assert.match(read("./components/programs/program-workspace.tsx"), /<ReportWizard unlockAllSteps \/>/);
-  assert.match(journey, /Active bounty/);
+  assert.match(journey, /Auditor-Triaged/);
   assert.match(journey, /repositoryUrl/);
   assert.match(read("./app/submit-report/page.tsx"), /<ReportWizard \/>/);
   const wizard = read("./components/journeys/report-wizard.tsx");

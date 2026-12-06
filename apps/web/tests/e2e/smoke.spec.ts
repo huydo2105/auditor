@@ -195,10 +195,12 @@ test("brief and config buttons confirm copying independently, then reset", async
 
 test("directory shows Auditor Vault Bug Bounty with GitHub repository and excludes third-party listings", async ({ page }) => {
   await page.goto("/get-started");
-  await expect(page.locator(".directory-bounty")).toHaveCount(1);
+  await expect(page.locator(".directory-bounty")).toHaveCount(3);
   await expect(page.locator(".directory-source")).toHaveCount(0);
-  await expect(page.getByText("Showing 1 entry")).toBeVisible();
+  await expect(page.getByText("Showing 3 entries")).toBeVisible();
   await expect(page.getByText("github.com/huydo2105/veripoc-vulnerable-contracts").first()).toBeVisible();
+  await expect(page.getByText("Auditor-Triaged").first()).toBeVisible();
+  await expect(page.getByText("11111111-1111-4111-8111-111111111111")).toHaveCount(0);
   await expect(page.getByRole("group", { name: "Filter by ecosystem" })).toHaveCount(0);
   await page.getByRole("group", { name: "Opportunity category" }).getByRole("button", { name: /Active bounties/ }).click();
   await page.getByRole("searchbox", { name: "Search opportunities" }).fill("no such repository");

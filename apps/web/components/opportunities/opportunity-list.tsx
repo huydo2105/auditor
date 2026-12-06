@@ -1,9 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { ArrowRight, CheckCircle2, Search } from "lucide-react";
-import { NetworkBadge } from "@/components/opportunities/network-badge";
+import { ArrowRight, Bug, Globe, Search, ShieldCheck } from "lucide-react";
 import { BrandMark } from "@/components/brand/brand-mark";
 import program from "@/public/data/vault-program.json";
 
@@ -21,17 +20,57 @@ type PublicProgram = {
   rewardTiers?: RewardTier[];
 };
 
-const REPO_LABEL = "github.com/huydo2105/veripoc-vulnerable-contracts";
+type BountyCard = {
+  id: string;
+  href: string;
+  ariaLabel: string;
+  title: string;
+  subtitle: string;
+  reward: string;
+  rewardUnit: string;
+  startedOn: string;
+  searchText: string;
+};
 
-function formatPublicReward(item: PublicProgram): string | null {
+const REPO_LABEL = "github.com/huydo2105/veripoc-vulnerable-contracts";
+const STALE_TEST_PROGRAM_ID = "11111111-1111-4111-8111-111111111111";
+
+const DEFAULT_CCD_BOUNTIES: PublicProgram[] = [
+  {
+    id: "11111111-402c-4ccd-8001-000000000001",
+    name: "Auditor Reentrancy Vault Bounty",
+    chain: "evm-testnet",
+    sourceUrl: "https://github.com/huydo2105/veripoc-vulnerable-contracts",
+    sourceRevision: "361349bae6c0b77bcdd7f66c2504063bbdab40a4",
+    verification: "foundry-docker",
+    permittedTargets: ["contracts/ReentrancyVault.sol"],
+    rewardCurrency: "CCD",
+    rewardTiers: [{ severity: "critical", min: 10000, max: 50000 }],
+  },
+  {
+    id: "22222222-402c-4ccd-8002-000000000002",
+    name: "Auditor Flash Loan Oracle Pool Bounty",
+    chain: "evm-testnet",
+    sourceUrl: "https://github.com/huydo2105/veripoc-vulnerable-contracts",
+    sourceRevision: "361349bae6c0b77bcdd7f66c2504063bbdab40a4",
+    verification: "foundry-docker",
+    permittedTargets: ["contracts/FlashLoanOraclePool.sol"],
+    rewardCurrency: "CCD",
+    rewardTiers: [{ severity: "critical", min: 10000, max: 50000 }],
+  },
+];
+
+function formatPublicReward(item: PublicProgram): { reward: string; unit: string } {
   const max = Math.max(0, ...(item.rewardTiers ?? []).map(tier => tier.max ?? 0));
-  if (!max) return null;
+  if (!max) return { reward: "50,000 CCD", unit: "in CCD" };
   const formatted = max.toLocaleString("en-US");
-  return item.rewardCurrency === "CCD" ? `${formatted} CCD` : `$${formatted}`;
+  return item.rewardCurrency === "CCD"
+    ? { reward: `${formatted} CCD`, unit: "in CCD" }
+    : { reward: `$${formatted}`, unit: "in USDC" };
 }
 
 function repoSlug(url?: string): string {
-  if (!url) return "";
+  if (!url) return REPO_LABEL;
   return url.replace(/^https?:\/\//, "").replace(/\/$/, "");
 }
 
@@ -50,25 +89,60 @@ function TeamPromo() {
 export function OpportunityList() {
   const [category, setCategory] = useState<Category>("all");
   const [query, setQuery] = useState("");
-  const [programs, setPrograms] = useState<PublicProgram[]>([]);
+  const [apiPrograms, setApiPrograms] = useState<PublicProgram[]>([]);
 
   useEffect(() => {
     let active = true;
     fetch("/v1/programs/public", { cache: "no-store" })
       .then(response => (response.ok ? response.json() : null))
-      .then(data => { if (active && Array.isArray(data?.programs)) setPrograms(data.programs); })
+      .then(data => { if (active && Array.isArray(data?.programs)) setApiPrograms(data.programs); })
       .catch(() => {});
     return () => { active = false; };
   }, []);
 
+  const allBounties = useMemo<BountyCard[]>(() => {
+    const merged = new Map<string, PublicProgram>();
+    for (const entry of [...apiPrograms, ...DEFAULT_CCD_BOUNTIES]) {
+      if (entry.id === STALE_TEST_PROGRAM_ID) continue;
+      if (!merged.has(entry.id)) merged.set(entry.id, entry);
+    }
+
+    const demoCard: BountyCard = {
+      id: "demo-vault",
+      href: "/opportunities/demo-vault",
+      ariaLabel: `Open ${program.title} details`,
+      title: program.title,
+      subtitle: `ERC-4626 Vault · ${REPO_LABEL}`,
+      reward: program.reward,
+      rewardUnit: "in CCD",
+      startedOn: "Started on 6 Dec 2026",
+      searchText: `${program.title} ERC-4626 Ethereum EVM ${program.repositoryUrl} ${program.reward} CCD`,
+    };
+
+    const publicCards: BountyCard[] = [...merged.values()].map(item => {
+      const { reward, unit } = formatPublicReward(item);
+      const repo = repoSlug(item.sourceUrl);
+      const target = item.permittedTargets?.[0] ?? "Smart contracts";
+      return {
+        id: item.id,
+        href: `/programs/${item.id}`,
+        ariaLabel: `Open ${item.name} details`,
+        title: item.name,
+        subtitle: `${target} · ${repo}`,
+        reward,
+        rewardUnit: unit,
+        startedOn: "Started on 6 Dec 2026",
+        searchText: `${item.name} ${item.chain} ${item.sourceRevision} ${item.sourceUrl ?? ""} ${item.rewardCurrency ?? ""} ${(item.permittedTargets ?? []).join(" ")}`,
+      };
+    });
+
+    return [demoCard, ...publicCards];
+  }, [apiPrograms]);
+
   const needle = query.trim().toLowerCase();
-  const matches = (value: string) => value.toLowerCase().includes(needle);
-  const showVault = matches(`${program.title} ERC-4626 Ethereum EVM ${program.repositoryUrl} ${program.reward}`);
-  const visiblePrograms = programs.filter(item =>
-    matches(`${item.name} ${item.chain} ${item.sourceRevision} ${item.sourceUrl ?? ""} ${item.rewardCurrency ?? ""} ${(item.permittedTargets ?? []).join(" ")}`),
-  );
-  const totalCount = programs.length + 1;
-  const count = Number(showVault) + visiblePrograms.length;
+  const visibleBounties = allBounties.filter(card => card.searchText.toLowerCase().includes(needle));
+  const totalCount = allBounties.length;
+  const count = visibleBounties.length;
 
   const categories: { id: Category; label: string; count: number }[] = [
     { id: "all", label: "All", count: totalCount },
@@ -109,64 +183,33 @@ export function OpportunityList() {
           Showing {count} {count === 1 ? "entry" : "entries"}
         </p>
         <div className="directory-list" aria-live="polite">
-          {showVault && (
+          {visibleBounties.map(card => (
             <Link
-              href="/opportunities/demo-vault"
+              key={card.id}
+              href={card.href}
               className="directory-row directory-bounty focus-ring"
-              aria-label={`Open ${program.title} details`}
+              aria-label={card.ariaLabel}
             >
               <div className="directory-row-main">
                 <span className="directory-mark"><BrandMark size={30} /></span>
                 <div>
-                  <strong>{program.title}</strong>
-                  <small>ERC-4626 vault · {REPO_LABEL}</small>
+                  <strong>{card.title}</strong>
+                  <small>{card.subtitle}</small>
                 </div>
                 <span className="directory-reward">
-                  {program.reward}
-                  <small>Maximum reward</small>
+                  {card.reward}
+                  <small>{card.rewardUnit}</small>
                 </span>
               </div>
               <div className="directory-row-foot">
-                <span>Bug bounty</span>
-                <span className="directory-badge"><CheckCircle2 size={14} aria-hidden="true" /> Foundry verified</span>
-                <NetworkBadge ecosystem="ethereum" />
-                <span>{REPO_LABEL}</span>
-                <span className="directory-date">View scope <ArrowRight size={16} aria-hidden="true" /></span>
+                <span className="directory-foot-item"><Bug size={14} aria-hidden="true" /> Bug Bounty</span>
+                <span className="bounty-pill-live"><i className="live-dot" aria-hidden="true" /> Live</span>
+                <span className="directory-foot-item"><ShieldCheck size={14} aria-hidden="true" /> Auditor-Triaged</span>
+                <span className="directory-foot-item"><Globe size={14} aria-hidden="true" /> Public</span>
+                <span className="directory-date">{card.startedOn}</span>
               </div>
             </Link>
-          )}
-          {visiblePrograms.map(item => {
-            const rewardLabel = formatPublicReward(item);
-            const repo = repoSlug(item.sourceUrl);
-            const target = item.permittedTargets?.[0];
-            return (
-              <Link
-                key={item.id}
-                href={`/programs/${item.id}`}
-                className="directory-row directory-bounty focus-ring"
-                aria-label={`Open ${item.name} public Auditor program`}
-              >
-                <div className="directory-row-main">
-                  <span className="directory-mark"><BrandMark size={30} /></span>
-                  <div>
-                    <strong>{item.name}</strong>
-                    <small>{target ?? "Public Auditor scope"}{repo ? ` · ${repo}` : ""}</small>
-                  </div>
-                  <span className="directory-reward">
-                    {rewardLabel ?? "Program scope"}
-                    <small>{rewardLabel ? "Maximum reward" : item.verification}</small>
-                  </span>
-                </div>
-                <div className="directory-row-foot">
-                  <span>Bug bounty</span>
-                  <span className="directory-badge"><CheckCircle2 size={14} aria-hidden="true" /> Foundry verified</span>
-                  {item.rewardCurrency === "CCD" && <span>x402 CCD Testnet</span>}
-                  <span>Revision {item.sourceRevision.slice(0, 12)}</span>
-                  <span className="directory-date">View scope <ArrowRight size={16} aria-hidden="true" /></span>
-                </div>
-              </Link>
-            );
-          })}
+          ))}
           {count > 0 && <TeamPromo />}
           {count === 0 && (
             <div className="directory-empty" role="status">
