@@ -167,7 +167,36 @@ test("agent brief stays readable when clipboard permission is unavailable", asyn
   await page.getByRole("button", { name: "Continue to agent brief" }).click();
   await page.getByRole("button", { name: "Copy brief" }).click();
   await expect(page.getByRole("status")).toContainText("Select and copy the brief below");
+  await expect(page.getByRole("button", { name: "Copy brief" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Copied" })).toHaveCount(0);
   await expect(page.locator(".report-agent-brief")).toContainText("contracts/evm/FixtureVault.sol");
+  await page.getByRole("button", { name: "Copy config" }).click();
+  await expect(page.getByRole("status")).toContainText("Select and copy the config below");
+  await expect(page.getByRole("button", { name: "Copy config" })).toBeVisible();
+});
+
+test("brief and config buttons confirm copying independently, then reset", async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: {
+      writeText: async () => {},
+    } });
+  });
+  await page.goto("/submit-report");
+  await page.getByRole("button", { name: "Continue to agent brief" }).click();
+  await expect(page.getByRole("heading", { name: "Give your agent a bounded brief." })).toBeVisible();
+  await page.getByRole("button", { name: "Copy brief" }).click();
+  await expect(page.getByRole("button", { name: "Copied" })).toHaveCount(1);
+  await expect(page.getByRole("button", { name: "Copy config" })).toBeVisible();
+  await page.waitForTimeout(1100);
+  await page.getByRole("button", { name: "Copied" }).click();
+  await page.getByRole("button", { name: "Copy config" }).click();
+  await expect(page.getByRole("button", { name: "Copied" })).toHaveCount(2);
+  await page.waitForTimeout(1100);
+  await expect(page.getByRole("button", { name: "Copied" })).toHaveCount(2);
+  await expect(page.getByRole("button", { name: "Copy brief" })).toHaveCount(0);
+  await page.waitForTimeout(1100);
+  await expect(page.getByRole("button", { name: "Copy brief" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Copy config" })).toBeVisible();
 });
 
 test("directory shows real external bounties and one separate runnable fixture", async ({ page }) => {
