@@ -457,11 +457,6 @@ export function ProgramConsole({ onSubmissionChange, onJobChange, draftReport }:
             title="Select fixture & run verification"
           >
             <div className="space-y-4 border-t border-line pt-5">
-              {walletSession && !token.trim() && (
-                <p className="text-sm text-forest">
-                  Authenticated via Concordium wallet (<code>{walletSession.account.slice(0, 8)}…</code>).
-                </p>
-              )}
               <div className="flex flex-wrap gap-3">
                 {!walletSession && !token.trim() && (
                   <Button type="button" variant="outline" onClick={() => void signInWithWallet()} disabled={busy}>

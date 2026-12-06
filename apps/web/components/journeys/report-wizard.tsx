@@ -174,7 +174,7 @@ export function ReportWizard({ unlockAllSteps = false }: { unlockAllSteps?: bool
         : "Clipboard unavailable. Select and copy the config below.");
     }
   }
-  const copyBrief = () => copyText(agentBrief, "Agent brief copied. Review it before sharing with your own agent.", "brief");
+  const copyBrief = () => copyText(agentBrief, "", "brief");
 
   const lifecycle = describeFindingStatus(submittedClaim, latestJob);
 
@@ -286,7 +286,7 @@ export function ReportWizard({ unlockAllSteps = false }: { unlockAllSteps?: bool
               </p>
               <div className="report-brief-header">
                 <h3>MCP config for your agent</h3>
-                <button type="button" className="report-secondary focus-ring min-w-[7.5rem]" onClick={() => void copyText(mcpConfig, "MCP config copied. Fill in your badge, domain and key locally.", "config")}>
+                <button type="button" className="report-secondary focus-ring min-w-[7.5rem]" onClick={() => void copyText(mcpConfig, "", "config")}>
                   {copied.config ? <Check size={16} aria-hidden="true" /> : <Clipboard size={16} aria-hidden="true" />} {copied.config ? "Copied" : "Copy config"}
                 </button>
               </div>
