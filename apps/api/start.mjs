@@ -3,7 +3,7 @@ import { createApiServer } from "./server.mjs";
 
 const port = Number(process.env.PORT ?? process.env.AUDITOR_PORT ?? 8787);
 if (!Number.isSafeInteger(port) || port < 1 || port > 65535) throw new Error("invalid PORT/AUDITOR_PORT");
-const host = process.env.AUDITOR_HOST ?? "127.0.0.1";
+const host = process.env.AUDITOR_HOST ?? (process.env.PORT ? "0.0.0.0" : "127.0.0.1");
 const listEnv = value => (value ?? "").split(",").map(item => item.trim()).filter(Boolean);
 const server = createApiServer({ token: process.env.AUDITOR_API_TOKEN,
   teamToken: process.env.AUDITOR_TEAM_TOKEN, researcherToken: process.env.AUDITOR_RESEARCHER_TOKEN,
