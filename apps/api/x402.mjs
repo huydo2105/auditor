@@ -76,26 +76,38 @@ export async function verifyConcordiumTestnetTx(txHash, terms = {}, {
     return { verified: false, reason: `transaction status is ${String(statusKind ?? "unknown")}` };
   }
   const summary = itemStatus?.outcome?.summary;
-  if (summary && typeof summary === "object") {
+  if (!summary || typeof summary !== "object") {
+    return { verified: false, reason: "transaction transfer outcome unavailable" };
+  }
+  {
     if (summary.rejectReason || summary.type === "failed" || summary.transactionType === "failed") {
       return { verified: false, reason: "on-chain transaction failed or was rejected" };
     }
     const events = extractTransferEvents(summary);
-    const transfer = events.find(e => e?.tag === "Transferred" || e?.tag === "TransferMemo" || (e?.to && e?.amount !== undefined));
-    if (transfer) {
+    const transfer = events.find(e => e?.tag === "Transferred" || (e?.to && e?.amount !== undefined));
+    if (!transfer || !transfer.to || transfer.amount === undefined) {
+      return { verified: false, reason: "transfer event unavailable" };
+    }
+    {
       const onChainTo = typeof transfer.to === "string" ? transfer.to : transfer.to?.address;
-      if (terms.recipient && onChainTo && onChainTo !== terms.recipient) {
+      if (terms.recipient && onChainTo !== terms.recipient) {
         return { verified: false, reason: "on-chain transfer recipient mismatch" };
       }
       const rawMicro = transfer.amount?.microCcdAmount ?? transfer.amount;
-      if (terms.amount && rawMicro !== undefined) {
+      if (terms.amount && rawMicro === undefined) {
+        return { verified: false, reason: "transfer amount unavailable" };
+      }
+      if (terms.amount) {
         const expectedMicro = BigInt(Math.round(Number(terms.amount) * 1_000_000));
         if (BigInt(rawMicro) < expectedMicro) {
           return { verified: false, reason: "on-chain transfer amount below settlement terms" };
         }
       }
       const memoEvent = events.find(e => e?.memo !== undefined);
-      if (terms.memo && memoEvent?.memo) {
+      if (terms.memo && !memoEvent?.memo) {
+        return { verified: false, reason: "transfer memo unavailable" };
+      }
+      if (terms.memo) {
         const decoded = decodeMemoHex(memoEvent.memo);
         if (decoded !== terms.memo && !decoded.includes(terms.memo)) {
           return { verified: false, reason: "on-chain transfer memo does not match receipt binding" };

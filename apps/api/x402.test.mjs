@@ -190,6 +190,12 @@ test("verifyConcordiumTestnetTx validates finalized transfer outcome recipient, 
   });
   assert.equal(ok.verified, true);
 
+  const missingTransfer = await verifyConcordiumTestnetTx(txHash, terms, {
+    grpcClient: { getBlockItemStatus: async () => ({ status: "finalized", outcome: { summary: { events: [] } } }) },
+  });
+  assert.equal(missingTransfer.verified, false);
+  assert.match(missingTransfer.reason, /transfer event unavailable/);
+
   const wrongRecipient = await verifyConcordiumTestnetTx(txHash, terms, {
     grpcClient: {
       getBlockItemStatus: async () => ({

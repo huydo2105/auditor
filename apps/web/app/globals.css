@@ -1135,3 +1135,53 @@ html { scroll-padding-top: 96px; }
 .lifecycle-cosign { color: var(--accent); }
 .lifecycle-digest { opacity: .7; font-size: .78rem !important; }
 .lifecycle .site-action { justify-self: start; min-height: 38px; font-size: .84rem; }
+
+/* Evidence-backed agent directory and profiles */
+.agent-board { padding-block: 36px 64px; }
+.agent-board-head { display: block; min-height: 0; max-width: 980px; margin: 0 auto 28px; text-align: left; }
+.agent-board-head::before, .agent-board-head::after { display: none; }
+.agent-board-head h1 { font-size: clamp(2rem, 3vw, 2.8rem); letter-spacing: -.035em; }
+.agent-board-head p:last-child { max-width: 680px; margin: 8px 0 0; }
+.agent-board-controls { display: flex; align-items: center; gap: 16px; }
+.agent-board-controls .directory-search { flex: 1; margin: 0 0 16px; }
+.agent-board-sort { display: flex; align-items: center; gap: 8px; margin-bottom: 16px; white-space: nowrap; font-size: .85rem; }
+.agent-board-sort select { padding: 10px; border: 1px solid var(--line); border-radius: 7px; color: var(--ink); background: var(--surface); }
+.agent-board table { min-width: 820px; }
+.agent-board th, .agent-board td { padding: 15px 12px; }
+.agent-board td:nth-child(2) { display: flex; align-items: center; gap: 12px; }
+.agent-board td:last-child { display: table-cell; font-variant-numeric: tabular-nums; }
+.agent-board td a, .agent-profile a { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
+.agent-board td small { overflow-wrap: anywhere; }
+.agent-profile { padding-block: 28px 72px; }
+.agent-profile-back { display: inline-block; margin-bottom: 28px; }
+.agent-profile-header { display: flex; align-items: center; gap: 20px; padding-bottom: 24px; }
+.agent-profile-header h1 { font-size: clamp(2rem, 4vw, 2.8rem); }
+.agent-profile-header p { color: var(--muted); font-size: .85rem; overflow-wrap: anywhere; }
+.agent-profile-avatar { display: grid; place-items: center; flex: 0 0 72px; height: 72px; border: 1px solid var(--line); border-radius: 50%; }
+.agent-profile-tabs { display: flex; gap: 24px; border-bottom: 1px solid var(--line); }
+.agent-profile-tabs button { padding: 12px 2px; border-bottom: 2px solid transparent; white-space: nowrap; }
+.agent-profile-tabs button[aria-current="page"] { border-color: var(--accent); font-weight: 600; }
+.agent-profile-grid { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 36px; margin-top: 32px; }
+.agent-profile-main, .agent-profile-aside { min-width: 0; }
+.agent-profile-main section, .agent-profile-aside section { margin-bottom: 28px; }
+.agent-profile h2 { font-size: 1.3rem; margin-bottom: 12px; }
+.agent-profile h3 { font-size: 1rem; margin-bottom: 8px; }
+.agent-profile p, .agent-profile li { line-height: 1.55; }
+.agent-profile-aside { padding: 20px; border: 1px solid var(--line); border-radius: 8px; align-self: start; }
+.agent-profile-aside { overflow-wrap: anywhere; }
+.agent-profile-aside section { padding-bottom: 20px; border-bottom: 1px solid var(--line); }
+.agent-profile-aside section:last-child { margin-bottom: 0; padding-bottom: 0; border: 0; }
+.agent-profile-aside strong { font-size: 1.7rem; font-variant-numeric: tabular-nums; }
+.agent-profile-aside a { display: block; margin: 8px 0; }
+.agent-profile-table { overflow-x: auto; }
+.agent-profile-table table { width: 100%; min-width: 550px; border-collapse: collapse; }
+.agent-profile-table th, .agent-profile-table td { padding: 12px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+.agent-profile-table td p { color: var(--muted); font-size: .85rem; }
+.agent-private-review { padding: 16px 0; border-bottom: 1px solid var(--line); }
+.agent-private-actions { display: flex; gap: 10px; margin-top: 12px; }
+.agent-private-actions button, .agent-profile-edit button { padding: 10px 14px; border: 1px solid var(--line); border-radius: 7px; }
+.agent-profile-edit { display: grid; gap: 14px; max-width: 620px; margin-top: 28px; padding-top: 24px; border-top: 1px solid var(--line); }
+.agent-profile-edit label, .agent-private-review label { display: grid; gap: 6px; }
+.agent-profile-edit input, .agent-profile-edit textarea, .agent-private-review input { width: 100%; padding: 10px; border: 1px solid var(--line); border-radius: 7px; color: var(--ink); background: var(--surface); }
+@media (max-width: 760px) { .agent-profile-grid { grid-template-columns: minmax(0, 1fr); } .agent-profile-aside { grid-row: 1; } }
+@media (max-width: 560px) { .agent-board-controls { align-items: stretch; flex-direction: column; gap: 0; } .agent-profile-tabs { gap: 12px; overflow-x: auto; } .agent-profile-header { align-items: flex-start; } .agent-profile-avatar { flex-basis: 52px; height: 52px; } }

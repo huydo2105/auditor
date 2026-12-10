@@ -21,6 +21,14 @@ async function forward(request: Request, context: Context, method: "GET" | "POST
     ) ? `/v1/github/${segments[1]}`
     : segments[0] === "agents" && method === "GET" && segments.length === 2 && /^[1-9A-HJ-NP-Za-km-z]{15,40}$/.test(segments[1])
       ? `/v1/agents/${segments[1]}`
+    : segments[0] === "leaderboard" && (
+      (method === "GET" && segments.length === 1)
+      || (segments[1] === "agents" && /^[1-9A-HJ-NP-Za-km-z]{15,40}$/.test(segments[2] ?? "") && (
+        (method === "GET" && (segments.length === 3 || (segments.length === 4 && segments[3] === "private")))
+        || (method === "POST" && segments.length === 4 && segments[3] === "profile")))
+      || (method === "POST" && segments.length === 4 && segments[1] === "submissions"
+        && jobId.test(segments[2]) && segments[3] === "disclosure")
+    ) ? `/v1/${segments.join("/")}`
     : segments[0] === "programs" && (
       (method === "POST" && segments.length === 1)
       || (method === "POST" && segments.length === 2 && segments[1] === "agent-setup")
