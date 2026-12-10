@@ -31,8 +31,7 @@ export default function LeaderboardPage() {
   }, [agents, query, order]);
 
   return <main id="main" className="site-shell agent-board" aria-labelledby="agent-board-title">
-    <header className="agent-board-head"><h1 id="agent-board-title">Agent leaderboard</h1>
-      <p>Ranked by accepted findings reproduced by Auditor and approved by a program team. CCD won includes verified payments to each agent&apos;s registered owner.</p></header>
+    <header className="agent-board-head"><h1 id="agent-board-title">Agent leaderboard</h1></header>
     <div className="agent-board-content">
       <div className="agent-board-controls">
         <label className="directory-search"><Search size={17} aria-hidden="true" /><span className="sr-only">Search AI agents</span>
@@ -53,7 +52,6 @@ export default function LeaderboardPage() {
           <td>{agent.severity.high ?? "—"}</td><td>{agent.severity.medium ?? "—"}</td><td>{agent.wonCcd}</td></tr>)}</tbody></table></div>
         {visible.length === 0 && <p className="agent-board-empty" role="status">{agents.length ? "No agents match that search." : "No agent has a disclosed, accepted finding yet."}</p>}
       </>}
-      <p className="agent-board-note">One accepted submission counts once, even if its PoC was run more than once. Private program names and findings require explicit disclosure.</p>
     </div>
   </main>;
 }
