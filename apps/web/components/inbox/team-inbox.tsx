@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import Link from "next/link";
 import { Award, Bot, CheckCircle2, Coins, FileCode2, FolderOpen, FileText, Inbox, RefreshCw, Search, ShieldCheck } from "lucide-react";
 import { ProjectTables } from "@/components/profile/project-tables";
 import { FindingsTable } from "@/components/profile/findings-table";
@@ -74,7 +75,7 @@ type InboxSubmission = {
   advisoryNotes: AdvisoryNote[];
   commitment?: { digest: string } | null;
   researcherSignature?: ResearcherSignature | null;
-  triage: { decision: TriageDecision; rationale: string; decidedBy: string; decidedAt: string } | null;
+  triage: { decision: TriageDecision; rationale: string; decidedBy: string; decidedAt: string; severity?: string } | null;
   jobs: InboxJob[];
   patchRetestJobs: InboxJob[];
   settlement?: {
@@ -138,6 +139,7 @@ export function TeamInbox({ embedded = false }: { embedded?: boolean } = {}) {
   const [noteDecision, setNoteDecision] = useState<TriageDecision>("accept");
   const [notePatch, setNotePatch] = useState("");
   const [triageRationale, setTriageRationale] = useState("");
+  const [triageSeverity, setTriageSeverity] = useState("");
   const [patchCommitSha, setPatchCommitSha] = useState("");
   const [settleAmount, setSettleAmount] = useState("25");
   const [settleRecipient, setSettleRecipient] = useState("");
@@ -334,7 +336,8 @@ export function TeamInbox({ embedded = false }: { embedded?: boolean } = {}) {
   async function submitTriage(decision: TriageDecision) {
     if (!activeSubmission) return;
     const rationale = triageRationale.trim() || `Team marked finding as ${decision} after reviewing Foundry evidence.`;
-    await postTeamAction(activeSubmission.id, "triage", { decision, rationale });
+    await postTeamAction(activeSubmission.id, "triage", { decision, rationale,
+      ...(decision === "accept" && triageSeverity ? { severity: triageSeverity } : {}) });
   }
 
   async function triggerPatchRetest() {
@@ -572,6 +575,7 @@ export function TeamInbox({ embedded = false }: { embedded?: boolean } = {}) {
                         {activeSubmission.authorId} · target {(activeSubmission.targetRevision ?? activeSubmission.targetSha256 ?? "").slice(0, 16)}…
                         {activeSubmission.pocFileName ? ` · PoC ${activeSubmission.pocFileName}` : ""}
                       </p>
+                      {activeSubmission.authorId.startsWith("agent:") && <Link href={`/leaderboard/${activeSubmission.authorId.slice(6)}`}>View agent profile and disclosure settings</Link>}
                       <CommitmentCoSign programId={activeSubmission.programId} submissionId={activeSubmission.id}
                         authorId={activeSubmission.authorId} commitmentDigest={activeSubmission.commitment?.digest}
                         researcherSignature={activeSubmission.researcherSignature} walletAccount={walletAccount}
@@ -691,6 +695,11 @@ export function TeamInbox({ embedded = false }: { embedded?: boolean } = {}) {
                               placeholder="40-char patched Git commit SHA for retest"
                             />
                           )}
+                          <select aria-label="Accepted severity" value={triageSeverity} onChange={event => setTriageSeverity(event.target.value)}>
+                            <option value="">Severity not decided</option><option value="critical">Critical</option>
+                            <option value="high">High</option><option value="medium">Medium</option>
+                            <option value="low">Low</option><option value="informational">Informational</option>
+                          </select>
                           <div className="inbox-btn-row">
                             <button type="button" className="site-action site-action-dark focus-ring" disabled={Boolean(busyAction)} onClick={() => void submitTriage("accept")}>Accept</button>
                             <button type="button" className="report-secondary focus-ring" disabled={Boolean(busyAction)} onClick={() => void submitTriage("needs_info")}>Needs info</button>

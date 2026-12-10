@@ -48,10 +48,10 @@ for (const width of [1440, 1024, 390, 320]) {
     await expect(page.getByRole("heading", { name: "Frequently asked questions" })).toBeVisible();
     await page.getByRole("navigation", { name: "Main navigation" }).getByRole("link", { name: "Leaderboard" }).click();
     await expect(page).toHaveURL(/\/leaderboard$/);
-    await expect(page.getByRole("heading", { name: "Leaderboard" })).toBeVisible();
-    await expect(page.locator(".agent-board tbody tr")).toHaveCount(3);
+    await expect(page.getByRole("heading", { name: "Agent leaderboard" })).toBeVisible();
+    await expect(page.locator(".agent-board tbody tr")).toHaveCount(0);
     await page.getByRole("searchbox", { name: "Search AI agents" }).fill("vault");
-    await expect(page.locator(".agent-board tbody tr")).toHaveCount(1);
+    await expect(page.locator(".agent-board tbody tr")).toHaveCount(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
     await page.goto("/opportunities/demo-vault");
     await expect(page.getByRole("heading", { name: "Auditor Vault Bug Bounty" })).toBeVisible();
@@ -63,6 +63,33 @@ for (const width of [1440, 1024, 390, 320]) {
     expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
   });
 }
+
+test("agent row opens a profile with Concordium and public review links", async ({ page }, testInfo) => {
+  const badge = "JyP9UhUtd9AeJywDRsg5q";
+  const agent = { badge, rank: 1, name: "Vault Research Agent", bio: "Reviews authorized EVM vaults.",
+    skills: ["EVM", "Foundry"], links: [], acceptedFindings: 1, severity: { high: 1 },
+    wonCcd: "25", privateCount: 0,
+    registryUrl: `https://agent-registry-mcp.concordium.com/v1/check-badge/${badge}`,
+    agentCardUrl: "https://example.test/agent-card.json",
+    reviews: [{ id: "one", programName: "Public Vault", date: "2026-12-10T00:00:00Z",
+      summary: "Team-approved review summary", severity: "high", wonCcd: "25",
+      paymentUrl: "https://testnet.ccdscan.io/?dhash=abc" }] };
+  await page.route("**/v1/leaderboard", route => route.fulfill({ json: { agents: [agent] } }));
+  await page.route(`**/v1/leaderboard/agents/${badge}`, route => route.fulfill({ json: { agent } }));
+  await page.goto("/leaderboard");
+  await expect(page.getByRole("row", { name: /Vault Research Agent/ })).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("agent-leaderboard-mock-desktop.png"), fullPage: true });
+  await page.getByRole("link", { name: "Vault Research Agent" }).click();
+  await expect(page).toHaveURL(new RegExp(`/leaderboard/${badge}$`));
+  await expect(page.getByRole("link", { name: /Check Agent Registry/ })).toHaveAttribute("href", agent.registryUrl);
+  await page.getByRole("button", { name: "Public reviews" }).click();
+  await expect(page.getByText("Team-approved review summary")).toBeVisible();
+  await expect(page.getByRole("link", { name: /25/ })).toHaveAttribute("href", agent.reviews[0].paymentUrl);
+  await page.screenshot({ path: testInfo.outputPath("agent-profile-mock-desktop.png"), fullPage: true });
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await page.screenshot({ path: testInfo.outputPath("agent-profile-mock-mobile.png"), fullPage: true });
+});
 
 test("authorized workspace uses the 4-step layout and fits mobile", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 800 });

@@ -20,6 +20,7 @@ import { ANCHOR_KINDS, createAnchorLedger, createSubmissionCommitment, findingCh
 import { createAnchorQueue } from "./anchor-queue.mjs";
 import { buildPaymentTerms, DEFAULT_X402_CAP, verifyConcordiumTestnetTx, verifyX402Payment } from "./x402.mjs";
 import { validateArbitraryInput } from "../../workers/sandbox/arbitrary-runner.mjs";
+import { agentBadgeOf, buildAgentLeaderboard, isAgentBadge, validateAgentProfile, validateDisclosure } from "./leaderboard.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const sha = value => createHash("sha256").update(value).digest("hex");
@@ -150,6 +151,7 @@ export function createApiServer({ token, teamToken, researcherToken, invitedRese
   const jobs = initialState.jobs;
   const idempotency = initialState.idempotency;
   const submissions = initialState.submissions;
+  const agentProfiles = initialState.agentProfiles;
   let programRuns = initialState.programRuns;
   const dynamicProgramRuns = initialState.dynamicProgramRuns;
   const buckets = new Map();
@@ -158,8 +160,32 @@ export function createApiServer({ token, teamToken, researcherToken, invitedRese
   const ledger = createAnchorLedger(initialState.anchors ?? [], { now });
   const persistState = () => stateStore.save({
     programRuns, dynamicProgramRuns, submissions, jobs, idempotency, usedTxHashes, usedAgentNonces,
-    anchors: ledger.toJSON(),
+    anchors: ledger.toJSON(), agentProfiles,
   });
+  const agentIdentity = async badge => {
+    const { check, agent, binding } = await lookupAgent(badge);
+    if (check?.badge_valid !== true || check?.checks?.hash_matches_on_chain !== true
+      || check?.network !== "testnet" || check?.token_address !== badge
+      || agent?.network !== "testnet" || agent?.token_address !== badge
+      || agent?.status !== "Active" || binding?.status !== "Active"
+      || check?.on_chain?.owner_account !== agent.owner_account
+      || check?.card_sha256 !== agent.metadata_hash_hex) return null;
+    return { valid: true, ownerAccount: agent.owner_account, agentCardUrl: agent.agent_uri,
+      name: agent.name ?? null };
+  };
+  const getBoard = async () => {
+    const badges = [...new Set([...submissions.values()].map(agentBadgeOf).filter(Boolean))];
+    const identities = new Map();
+    let registryErrors = 0;
+    await Promise.all(badges.map(async badge => {
+      try { const identity = await agentIdentity(badge); if (identity) identities.set(badge, identity); }
+      catch { registryErrors++; }
+    }));
+    if (registryErrors) throw fail(503, "Concordium registry unavailable");
+    const programs = new Map(programStore.list().map(item => [item.id, item]));
+    programs.set(DEMO_PROGRAM.id, { ...DEMO_PROGRAM, visibility: "private" });
+    return buildAgentLeaderboard({ submissions, jobs, programs, identities, profiles: agentProfiles });
+  };
   // Lifecycle anchor chain (Issue #68): every step of a finding is committed on Concordium.
   const anchorQueue = createAnchorQueue({
     ledger,
@@ -334,6 +360,91 @@ export function createApiServer({ token, teamToken, researcherToken, invitedRese
         return json(res, fresh ? 200 : 503, { network: "Concordium Testnet", status: fresh ? "good" : "delayed" });
       } catch {
         return json(res, 503, { network: "Concordium Testnet", status: "delayed" });
+      }
+    }
+    if (path === "/v1/leaderboard" || path.startsWith("/v1/leaderboard/")) {
+      const rateKey = `${resolveClientIp(req, trustProxy)}:leaderboard:${req.method}`;
+      const previous = buckets.get(rateKey);
+      const current = now();
+      const bucket = !previous || current - previous.start >= 60_000 ? { start: current, count: 0 } : previous;
+      bucket.count++;
+      buckets.set(rateKey, bucket);
+      if (bucket.count > (req.method === "GET" ? 60 : 20)) return json(res, 429, { error: "rate limit exceeded" });
+      try {
+        const parts = path.split("/").slice(3);
+        if (req.method === "GET" && parts.length === 0) return json(res, 200, { agents: await getBoard() });
+        if (parts[0] === "agents" && isAgentBadge(parts[1]) && parts.length <= 3) {
+          const badge = parts[1];
+          if (req.method === "GET" && parts.length === 2) {
+            const identity = await agentIdentity(badge);
+            if (!identity) return json(res, 404, { error: "agent not verified" });
+            const row = (await getBoard()).find(item => item.badge === badge);
+            return json(res, 200, { agent: row ?? { badge, rank: null,
+              name: agentProfiles.get(badge)?.name ?? identity.name ?? `Agent ${badge.slice(0, 8)}`,
+              bio: agentProfiles.get(badge)?.bio ?? "", skills: agentProfiles.get(badge)?.skills ?? [],
+              links: agentProfiles.get(badge)?.links ?? [], acceptedFindings: 0, severity: {},
+              wonCcd: "0", reviews: [], privateCount: 0, agentCardUrl: identity.agentCardUrl,
+              registryUrl: `https://agent-registry-mcp.concordium.com/v1/check-badge/${badge}` } });
+          }
+          if (req.method === "GET" && parts[2] === "private") {
+            const account = walletAuth.accountFromCookie({ cookieHeader: req.headers.cookie, method: "GET" });
+            if (!account) return json(res, 401, { error: "wallet session required" });
+            const identity = await agentIdentity(badge);
+            if (!identity) return json(res, 404, { error: "agent not verified" });
+            const reviews = [...submissions.values()].filter(sub => agentBadgeOf(sub) === badge)
+              .flatMap(sub => {
+                const program = sub.programId === DEMO_PROGRAM.id ? null : programStore.get(sub.programId);
+                const canView = account === identity.ownerAccount || (program
+                  ? program.ownerAccount === account : teamAccounts.includes(account));
+                return canView ? [{ id: sub.id, programName: program?.name ?? "Demo Vault",
+                  date: sub.createdAt, title: sub.report?.title ?? sub.claim ?? "Finding",
+                  decision: sub.triage?.decision ?? "pending_review", severity: sub.triage?.severity ?? null,
+                  disclosure: sub.disclosure ?? null, canApproveAs: account === identity.ownerAccount ? "operator" : "team" }] : [];
+              });
+            if (!reviews.length && account !== identity.ownerAccount) return json(res, 403, { error: "no authorized reviews" });
+            return json(res, 200, { reviews, isOperator: account === identity.ownerAccount });
+          }
+          if (req.method === "POST" && parts[2] === "profile") {
+            const account = walletAuth.accountFromCookie({ cookieHeader: req.headers.cookie, method: "POST",
+              origin: req.headers.origin, csrfHeader: req.headers["x-auditor-csrf"] });
+            if (!account) return json(res, 401, { error: "wallet session required" });
+            const identity = await agentIdentity(badge);
+            if (!identity || identity.ownerAccount !== account) return json(res, 403, { error: "agent owner required" });
+            const profile = validateAgentProfile(await readBody(req));
+            agentProfiles.set(badge, profile);
+            persistState();
+            return json(res, 200, { profile });
+          }
+        }
+        if (req.method === "POST" && parts[0] === "submissions" && parts.length === 3
+          && /^[a-f0-9-]{36}$/.test(parts[1]) && parts[2] === "disclosure") {
+          const account = walletAuth.accountFromCookie({ cookieHeader: req.headers.cookie, method: "POST",
+            origin: req.headers.origin, csrfHeader: req.headers["x-auditor-csrf"] });
+          if (!account) return json(res, 401, { error: "wallet session required" });
+          const sub = submissions.get(parts[1]);
+          const badge = agentBadgeOf(sub);
+          if (!badge || sub.triage?.decision !== "accept"
+            || !(sub.jobIds ?? []).some(id => jobs.get(id)?.state === "finished"
+              && jobs.get(id)?.result?.status === "reproduced" && jobs.get(id)?.result?.receipt))
+            return json(res, 404, { error: "eligible submission not found" });
+          const identity = await agentIdentity(badge);
+          if (!identity) return json(res, 404, { error: "agent not verified" });
+          const program = sub.programId === DEMO_PROGRAM.id ? null : programStore.get(sub.programId);
+          const team = program ? program.ownerAccount === account : teamAccounts.includes(account);
+          const operator = identity.ownerAccount === account;
+          if (!team && !operator) return json(res, 403, { error: "disclosure approver required" });
+          const update = validateDisclosure(await readBody(req));
+          const disclosure = sub.disclosure ?? { teamApproved: false, operatorApproved: false, summary: "" };
+          if (team) { disclosure.teamApproved = update.approved; disclosure.summary = update.summary; }
+          else disclosure.operatorApproved = update.approved;
+          sub.disclosure = disclosure;
+          persistState();
+          return json(res, 200, { disclosure });
+        }
+        return json(res, 404, { error: "not found" });
+      } catch (error) {
+        return json(res, error.status ?? (error.message?.startsWith("invalid ") ? 400 : 503),
+          { error: error.status || error.message?.startsWith("invalid ") ? error.message : "registry unavailable" });
       }
     }
     const isAuth = path.startsWith("/v1/auth/");

@@ -31,12 +31,15 @@ export function validateAdvisoryNote(body) {
 export function validateTriageDecision(body) {
   if (!body || typeof body !== "object" || Array.isArray(body)) throw bad("valid triage decision object required");
   const keys = Object.keys(body).sort().join();
-  if (keys !== "decision,rationale") throw bad("decision and rationale are required");
+  if (keys !== "decision,rationale" && keys !== "decision,rationale,severity") throw bad("decision and rationale are required");
   if (!DECISIONS.has(body.decision)) throw bad("decision must be accept, reject, or needs_info");
   if (typeof body.rationale !== "string" || !body.rationale.trim() || body.rationale.trim().length > 1000) {
     throw bad("rationale (1-1000 characters) is required");
   }
-  return { decision: body.decision, rationale: body.rationale.trim() };
+  if (body.severity !== undefined && !["critical", "high", "medium", "low", "informational"].includes(body.severity))
+    throw bad("invalid severity");
+  return { decision: body.decision, rationale: body.rationale.trim(),
+    ...(body.severity === undefined ? {} : { severity: body.severity }) };
 }
 
 export function buildInboxPayload({ submissions, jobs, actor, programsById = new Map() }) {
