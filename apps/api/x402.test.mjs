@@ -244,3 +244,23 @@ test("verifyConcordiumTestnetTx validates finalized transfer outcome recipient, 
   assert.equal(wrongMemo.verified, false);
   assert.match(wrongMemo.reason, /memo/);
 });
+
+test("verifyConcordiumTestnetTx handles @concordium/web-sdk v12 TransferWithMemoSummary shape", async () => {
+  const txHash = "8".repeat(64);
+  const terms = { amount: "25", recipient: "3xRecipientAddress0000000000", memo: "f".repeat(64) };
+  const ok = await verifyConcordiumTestnetTx(txHash, terms, {
+    grpcClient: {
+      getBlockItemStatus: async () => ({
+        status: "finalized",
+        outcome: {
+          summary: {
+            transactionType: "transferWithMemo",
+            transfer: { tag: "Transferred", to: { address: terms.recipient }, amount: { microCcdAmount: 25_000_000n } },
+            memo: { tag: "TransferMemo", memo: Buffer.from(terms.memo, "utf8").toString("hex") },
+          },
+        },
+      }),
+    },
+  });
+  assert.equal(ok.verified, true);
+});
