@@ -21,6 +21,7 @@ import { createAnchorQueue } from "./anchor-queue.mjs";
 import { buildPaymentTerms, DEFAULT_X402_CAP, verifyConcordiumTestnetTx, verifyX402Payment } from "./x402.mjs";
 import { validateArbitraryInput } from "../../workers/sandbox/arbitrary-runner.mjs";
 import { agentBadgeOf, buildAgentLeaderboard, isAgentBadge, validateAgentProfile, validateDisclosure } from "./leaderboard.mjs";
+import { seedVerifiedTestnetAudit } from "./verified-audit-seed.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const sha = value => createHash("sha256").update(value).digest("hex");
@@ -157,6 +158,7 @@ export function createApiServer({ token, teamToken, researcherToken, invitedRese
   const buckets = new Map();
   const usedAgentNonces = initialState.usedAgentNonces;
   const usedTxHashes = initialState.usedTxHashes;
+  if (seedPublicBounties) seedVerifiedTestnetAudit({ submissions, jobs, usedTxHashes, agentProfiles });
   const ledger = createAnchorLedger(initialState.anchors ?? [], { now });
   const persistState = () => stateStore.save({
     programRuns, dynamicProgramRuns, submissions, jobs, idempotency, usedTxHashes, usedAgentNonces,
@@ -436,7 +438,7 @@ export function createApiServer({ token, teamToken, researcherToken, invitedRese
           const update = validateDisclosure(await readBody(req));
           const disclosure = sub.disclosure ?? { teamApproved: false, operatorApproved: false, summary: "" };
           if (team) { disclosure.teamApproved = update.approved; disclosure.summary = update.summary; }
-          else disclosure.operatorApproved = update.approved;
+          if (operator) disclosure.operatorApproved = update.approved;
           sub.disclosure = disclosure;
           persistState();
           return json(res, 200, { disclosure });

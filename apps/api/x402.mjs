@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { ConcordiumGRPCWebClient } from "@concordium/web-sdk";
+import { ConcordiumGRPCWebClient, TransactionHash } from "@concordium/web-sdk";
 import { CCD_TESTNET_EXPLORER, CONCORDIUM_TESTNET_CHAIN } from "../../packages/core/concordium-anchor.mjs";
 
 export const DEFAULT_X402_CAP = 100;
@@ -50,6 +50,8 @@ export function buildPaymentTerms({
 
 function extractTransferEvents(summary) {
   const events = [];
+  if (summary?.transfer && typeof summary.transfer === "object") events.push(summary.transfer);
+  if (summary?.memo && typeof summary.memo === "object") events.push(summary.memo);
   if (Array.isArray(summary?.events)) events.push(...summary.events);
   if (Array.isArray(summary?.effects?.events)) events.push(...summary.effects.events);
   return events;
@@ -70,7 +72,9 @@ export async function verifyConcordiumTestnetTx(txHash, terms = {}, {
   grpcClient = null,
 } = {}) {
   const client = grpcClient ?? new ConcordiumGRPCWebClient(grpcUrl, grpcPort, { timeout: 10_000 });
-  const itemStatus = await client.getBlockItemStatus(txHash);
+  const normalizedHash = typeof txHash === "string" ? txHash.replace(/^0x/i, "").toLowerCase() : "";
+  const queryHash = grpcClient ? txHash : TransactionHash.fromHexString(normalizedHash);
+  const itemStatus = await client.getBlockItemStatus(queryHash);
   const statusKind = itemStatus?.status;
   if (statusKind !== "finalized" && statusKind !== "committed") {
     return { verified: false, reason: `transaction status is ${String(statusKind ?? "unknown")}` };
