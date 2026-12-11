@@ -175,3 +175,24 @@ test("same Concordium account owning both team and badge records both disclosure
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("seedPublicBounties exposes verified Testnet audit and x402 payout on leaderboard while default remains empty", async () => {
+  const token = "board-seed-test-token-longer-than-thirty-two";
+  const emptySrv = createApiServer({ token, lookupAgent, checkNetwork: async () => true });
+  const seededSrv = createApiServer({ token, seedPublicBounties: true, lookupAgent, checkNetwork: async () => true });
+  await new Promise(resolve => emptySrv.listen(0, "127.0.0.1", resolve));
+  await new Promise(resolve => seededSrv.listen(0, "127.0.0.1", resolve));
+  try {
+    const emptyBoard = await (await fetch(`http://127.0.0.1:${emptySrv.address().port}/v1/leaderboard`)).json();
+    assert.equal(emptyBoard.agents.length, 0);
+    const seededBoard = await (await fetch(`http://127.0.0.1:${seededSrv.address().port}/v1/leaderboard`)).json();
+    assert.equal(seededBoard.agents.length, 1);
+    assert.equal(seededBoard.agents[0].badge, badge);
+    assert.equal(seededBoard.agents[0].acceptedFindings, 1);
+    assert.equal(seededBoard.agents[0].wonCcd, "1");
+    assert.equal(seededBoard.agents[0].privateCount, 1);
+  } finally {
+    await new Promise(resolve => emptySrv.close(resolve));
+    await new Promise(resolve => seededSrv.close(resolve));
+  }
+});
