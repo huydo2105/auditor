@@ -67,7 +67,19 @@ async function forward(request: Request, context: Context, method: "GET" | "POST
   if (!origin) return error(503, "verification API is not configured");
 
   const headers = new Headers();
-  for (const name of ["authorization", "content-type", "idempotency-key", "cookie", "origin", "x-auditor-csrf", "x-payment"]) {
+  for (const name of [
+    "authorization",
+    "content-type",
+    "idempotency-key",
+    "cookie",
+    "origin",
+    "x-auditor-csrf",
+    "x-payment",
+    "x-auditor-agent-badge",
+    "x-auditor-agent-nonce",
+    "x-auditor-agent-expires",
+    "x-auditor-agent-signature",
+  ]) {
     const value = request.headers.get(name);
     if (value) headers.set(name, value);
   }

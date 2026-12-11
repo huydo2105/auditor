@@ -139,3 +139,39 @@ test("team and badge owner must approve separately; unauthorized account cannot 
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("same Concordium account owning both team and badge records both disclosure approvals", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "auditor-board-same-owner-"));
+  const file = join(dir, "state.json");
+  const dual = wallet(0x51);
+  const submissionId = "33333333-3333-4333-8333-333333333333";
+  writeFileSync(file, JSON.stringify({ version: 1, submissions: [[submissionId, {
+    id: submissionId, programId: "demo-vault", authorId: `agent:${badge}`, jobIds: ["run"],
+    triage: { decision: "accept", decidedAt: "2026-12-10T00:00:00Z" }, createdAt: "2026-12-10T00:00:00Z",
+  }]], jobs: [["run", { state: "finished", result: { status: "reproduced", receipt: { receiptHash: "c" } } }]] }));
+  const accounts = new Map([[dual.account, dual.info]]);
+  const server = createApiServer({ token: "board-api-test-token-longer-than-thirty-two", stateStorePath: file,
+    teamAccounts: [dual.account], lookupAccountInfo: async account => accounts.get(account),
+    lookupAgent: async () => { const result = await lookupAgent(); result.agent.owner_account = dual.account;
+      result.check.on_chain.owner_account = dual.account; return result; }, checkNetwork: async () => true });
+  await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  try {
+    const session = await login(origin, dual);
+    const res = await fetch(`${origin}/v1/leaderboard/submissions/${submissionId}/disclosure`, {
+      method: "POST",
+      headers: { origin, cookie: session.cookie, "x-auditor-csrf": session.csrf, "content-type": "application/json" },
+      body: JSON.stringify({ approved: true, summary: "Same-owner verified disclosure" }),
+    });
+    assert.equal(res.status, 200);
+    const { disclosure } = await res.json();
+    assert.equal(disclosure.teamApproved, true);
+    assert.equal(disclosure.operatorApproved, true);
+    const board = await (await fetch(`${origin}/v1/leaderboard`)).json();
+    assert.equal(board.agents.length, 1);
+    assert.equal(board.agents[0].acceptedFindings, 1);
+  } finally {
+    await new Promise(resolve => server.close(resolve));
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

@@ -436,7 +436,7 @@ export function createApiServer({ token, teamToken, researcherToken, invitedRese
           const update = validateDisclosure(await readBody(req));
           const disclosure = sub.disclosure ?? { teamApproved: false, operatorApproved: false, summary: "" };
           if (team) { disclosure.teamApproved = update.approved; disclosure.summary = update.summary; }
-          else disclosure.operatorApproved = update.approved;
+          if (operator) disclosure.operatorApproved = update.approved;
           sub.disclosure = disclosure;
           persistState();
           return json(res, 200, { disclosure });
