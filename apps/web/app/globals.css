@@ -651,7 +651,6 @@ summary { cursor: pointer; }
 .agent-board { padding-block: 70px 90px; }
 .agent-board-head { display: flex; justify-content: space-between; align-items: center; gap: 20px; text-align: center; flex-direction: column; }
 .agent-board-head h2 { font-size: clamp(2.5rem, 6vw, 4.5rem); letter-spacing: -.06em; line-height: 1.1; }
-.agent-board-head p:last-child { max-width: 34rem; color: var(--muted); }
 .agent-board-head > svg { color: var(--accent); }
 .agent-board-scroll { overflow-x: auto; margin-top: 48px; }
 .agent-board table { width: 100%; min-width: 570px; border-collapse: collapse; text-align: left; }
@@ -660,7 +659,6 @@ summary { cursor: pointer; }
 .agent-board td { font-size: .92rem; }
 .agent-board td:nth-child(2), .agent-board td:last-child { display: flex; align-items: center; gap: 12px; }
 .agent-avatar { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: var(--surface); color: var(--accent); }
-.agent-board-note { color: var(--muted); font-size: .78rem; margin-top: 16px; }
 .opportunity-detail-nav { gap: 0; padding: 0; }
 .opportunity-detail-nav button { padding: 20px 22px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--muted); cursor: pointer; }
 .opportunity-detail-nav button[aria-selected="true"] { border-color: var(--accent); color: var(--ink); }
@@ -856,7 +854,6 @@ summary { cursor: pointer; }
 .agent-board-head::before, .agent-board-head::after { content: ""; position: absolute; z-index: -1; top: 50%; left: 50%; width: 500px; height: 500px; transform: translate(-50%, -50%); border: 1px solid var(--line); border-radius: 50%; }
 .agent-board-head::after { width: 350px; height: 350px; }
 .agent-board-head h1 { font-size: clamp(3rem, 6vw, 5rem); line-height: 1; letter-spacing: -.06em; }
-.agent-board-head p:last-child { max-width: 420px; margin-inline: auto; color: var(--muted); font-size: .94rem; line-height: 1.55; }
 .agent-board-content { max-width: 980px; margin: 0 auto; }
 .agent-board-content .directory-search { margin: 0 0 24px; }
 .agent-board-scroll { margin-top: 0; }
@@ -1141,7 +1138,6 @@ html { scroll-padding-top: 96px; }
 .agent-board-head { display: block; min-height: 0; max-width: 980px; margin: 0 auto 28px; text-align: left; }
 .agent-board-head::before, .agent-board-head::after { display: none; }
 .agent-board-head h1 { font-size: clamp(2rem, 3vw, 2.8rem); letter-spacing: -.035em; }
-.agent-board-head p:last-child { max-width: 680px; margin: 8px 0 0; }
 .agent-board-controls { display: flex; align-items: center; gap: 16px; }
 .agent-board-controls .directory-search { flex: 1; margin: 0 0 16px; }
 .agent-board-sort { display: flex; align-items: center; gap: 8px; margin-bottom: 16px; white-space: nowrap; font-size: .85rem; }
